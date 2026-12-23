@@ -92,6 +92,10 @@ public:
   virtual void send_indState(Carriage_t carriage, uint8_t position,
                              Err_t error = ErrorCode::success) const = 0;
   virtual void onPacketReceived(const uint8_t *buffer, size_t size) = 0;
+#ifdef ARDUINO_AYAB_ESP32P4
+  virtual uint8_t getLineColor() const = 0;
+  virtual Err_t getError() const = 0;
+#endif
 };
 
 // Container class for the static methods that implement the serial API.
@@ -116,6 +120,10 @@ public:
   static void send_indState(Carriage_t carriage, uint8_t position,
                              Err_t error = ErrorCode::success);
   static void onPacketReceived(const uint8_t *buffer, size_t size);
+#ifdef ARDUINO_AYAB_ESP32P4
+  static uint8_t getLineColor();
+  static Err_t getError();
+#endif
 
 private:
   static SLIPPacketSerial m_packetSerial;
@@ -131,11 +139,20 @@ public:
   void send_indState(Carriage_t carriage, uint8_t position,
                              Err_t error = ErrorCode::success) const final;
   void onPacketReceived(const uint8_t *buffer, size_t size) final;
+#ifdef ARDUINO_AYAB_ESP32P4
+  uint8_t getLineColor() const final { return m_lineColor; }
+  Err_t getError() const final { return m_error; }
+#endif
 
 private:
   PacketSerial_<SLIP, SLIP::END, MAX_MSG_BUFFER_LEN> m_packetSerial;
   uint8_t lineBuffer[MAX_LINE_BUFFER_LEN] = {0};
   uint8_t msgBuffer[MAX_MSG_BUFFER_LEN] = {0};
+#ifdef ARDUINO_AYAB_ESP32P4
+  uint8_t m_lineColor = 0U;
+  // Result of the last `reqInit`, `reqStart` or `reqTest`
+  mutable Err_t m_error = ErrorCode::success;
+#endif
 
   void h_reqInit(const uint8_t *buffer, size_t size);
   void h_reqStart(const uint8_t *buffer, size_t size);

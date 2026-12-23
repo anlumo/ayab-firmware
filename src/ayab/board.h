@@ -56,6 +56,9 @@ constexpr uint8_t I2Caddr_sol9_16 = 0x1U; ///< I2C Address of solenoids 9 - 16
 /// Board-specific initialization, called first
 inline void initBoard() {}
 
+/// Board-specific part of the main loop
+inline void updateBoard() {}
+
 /// Switch an LED on (HIGH) or off (LOW)
 inline void writeLed(uint8_t pin, uint8_t state) { digitalWrite(pin, state); }
 
@@ -93,6 +96,9 @@ constexpr uint8_t I2Caddr_expander = 0x20U; ///< I2C Address of the MCP23017
 
 /// Board-specific initialization, called first, see board_esp32p4.cpp
 void initBoard();
+
+/// Board-specific part of the main loop, see board_esp32p4.cpp
+void updateBoard();
 
 /// Switch an LED on (HIGH) or off (LOW)
 inline void writeLed(uint8_t pin, uint8_t state) { digitalWrite(pin, state == LOW ? HIGH : LOW); }

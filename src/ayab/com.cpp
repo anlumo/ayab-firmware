@@ -309,6 +309,9 @@ void Com::h_cnfLine(const uint8_t *buffer, size_t size) {
 
   if (GlobalKnitter::setNextLine(lineNumber)) {
     // Line was accepted
+#ifdef ARDUINO_AYAB_ESP32P4
+    m_lineColor = buffer[2];
+#endif
     bool flagLastLine = bitRead(flags, 0U);
     if (flagLastLine) {
       GlobalKnitter::setLastLine();
@@ -372,6 +375,9 @@ void Com::send_cnfInfo() const {
 void Com::send_cnfInit(Err_t error) const {
   // `payload` will be allocated on stack since length is compile-time constant
   uint8_t payload[2];
+#ifdef ARDUINO_AYAB_ESP32P4
+  m_error = error;
+#endif
   payload[0] = static_cast<uint8_t>(AYAB_API::cnfInit);
   payload[1] = static_cast<uint8_t>(error);
   send(payload, 2);
@@ -385,6 +391,9 @@ void Com::send_cnfInit(Err_t error) const {
 void Com::send_cnfStart(Err_t error) const {
   // `payload` will be allocated on stack since length is compile-time constant
   uint8_t payload[2];
+#ifdef ARDUINO_AYAB_ESP32P4
+  m_error = error;
+#endif
   payload[0] = static_cast<uint8_t>(AYAB_API::cnfStart);
   payload[1] = static_cast<uint8_t>(error);
   send(payload, 2);
@@ -397,6 +406,9 @@ void Com::send_cnfStart(Err_t error) const {
 void Com::send_cnfTest(Err_t error) const {
   // `payload` will be allocated on stack since length is compile-time constant
   uint8_t payload[2];
+#ifdef ARDUINO_AYAB_ESP32P4
+  m_error = error;
+#endif
   payload[0] = static_cast<uint8_t>(AYAB_API::cnfTest);
   payload[1] = static_cast<uint8_t>(error);
   send(payload, 2);

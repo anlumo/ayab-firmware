@@ -377,6 +377,15 @@ void Knitter::setMachineType(Machine_t machineType) {
   m_machineType = machineType;
 }
 
+#ifdef ARDUINO_AYAB_ESP32P4
+/*!
+ * \brief Get the progress of the current job.
+ */
+KnittingJob Knitter::getJob() const {
+  return {m_startNeedle, m_stopNeedle, m_currentLineNumber, m_lineRequested, m_lastLineFlag, m_lineBuffer};
+}
+#endif
+
 // private methods
 
 /*!

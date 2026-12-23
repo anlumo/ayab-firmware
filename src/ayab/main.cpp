@@ -115,4 +115,5 @@ void loop() {
   if (GlobalBeeper::enabled()) {
     GlobalBeeper::schedule();
   }
+  updateBoard();
 }

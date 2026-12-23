@@ -58,3 +58,13 @@ void GlobalCom::send_indState(Carriage_t carriage, uint8_t position,
                               Err_t error) {
   m_instance->send_indState(carriage, position, error);
 }
+
+#ifdef ARDUINO_AYAB_ESP32P4
+uint8_t GlobalCom::getLineColor() {
+  return m_instance->getLineColor();
+}
+
+Err_t GlobalCom::getError() {
+  return m_instance->getError();
+}
+#endif

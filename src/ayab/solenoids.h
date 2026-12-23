@@ -56,6 +56,9 @@ public:
   virtual void init() = 0;
   virtual void setSolenoid(uint8_t solenoid, bool state) = 0;
   virtual void setSolenoids(uint16_t state) = 0;
+#ifdef ARDUINO_AYAB_ESP32P4
+  virtual uint16_t getSolenoids() const = 0;
+#endif
 };
 
 // Container class for the static methods that control the solenoids.
@@ -75,6 +78,9 @@ public:
   static void init();
   static void setSolenoid(uint8_t solenoid, bool state);
   static void setSolenoids(uint16_t state);
+#ifdef ARDUINO_AYAB_ESP32P4
+  static uint16_t getSolenoids();
+#endif
 };
 
 class Solenoids : public SolenoidsInterface {
@@ -90,6 +96,9 @@ public:
   void init() final;
   void setSolenoid(uint8_t solenoid, bool state) final;
   void setSolenoids(uint16_t state) final;
+#ifdef ARDUINO_AYAB_ESP32P4
+  uint16_t getSolenoids() const final { return solenoidState; }
+#endif
 
 private:
   uint16_t solenoidState = 0x0000U;

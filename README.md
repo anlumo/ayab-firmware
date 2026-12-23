@@ -45,13 +45,29 @@ To set up a working development environment follow these steps:
 
 ### Building for the AYAB-ESP32-P4 board
 
-The environment `ayab-esp32p4` is for the AYAB-ESP32-P4 board with a Waveshare ESP32-P4-WIFI6-DB module (chip revision 3.x). It has not been tested on hardware yet. Connect the USB-C port of the module and run:
+The environment `ayab-esp32p4` is for the AYAB-ESP32-P4 board with a Waveshare ESP32-P4-WIFI6-DB module (chip revision 3.1 or later). It has not been tested on hardware yet. Connect the USB-C port of the module and run:
 
 ```bash
 platformio run --environment ayab-esp32p4 --target upload
 ```
 
 The first build downloads several gigabytes of tools.
+
+#### Display
+
+A Waveshare 8.8-DSI-TOUCH-A display is optional. Connect it to the DSI socket and the 5V supply of the module. It shows what to do next, the current row, the selected needles and the position of the carriage. The hardware test can be used with the touch screen when the computer is not knitting.
+
+![Screens of the display](doc/display.png)
+
+If the picture is upside down, change `UI_ROTATION` in `src/ayab/display/ui.h`.
+
+The screens can be tested without the hardware. This saves an image of each one in the current directory:
+
+```bash
+cmake -S test -B build_display -DDISPLAY_TESTS=ON
+cmake --build build_display --target ayab_test_display_ui
+build_display/ayab_test_display_ui
+```
 
 ### Enabling stack overflow detection
 

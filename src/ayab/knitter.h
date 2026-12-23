@@ -30,6 +30,18 @@
 #include "solenoids.h"
 #include "tester.h"
 
+#ifdef ARDUINO_AYAB_ESP32P4
+/// Progress of the current job, for the display
+struct KnittingJob {
+  uint8_t startNeedle;
+  uint8_t stopNeedle;
+  uint8_t lineNumber;
+  bool lineRequested;
+  bool lastLine;
+  const uint8_t *line; // `nullptr` if there is no job
+};
+#endif
+
 class KnitterInterface {
 public:
   virtual ~KnitterInterface() = default;
@@ -51,6 +63,9 @@ public:
   virtual bool setNextLine(uint8_t lineNumber) = 0;
   virtual void setLastLine() = 0;
   virtual void setMachineType(Machine_t) = 0;
+#ifdef ARDUINO_AYAB_ESP32P4
+  virtual KnittingJob getJob() const = 0;
+#endif
 };
 
 // Singleton container class for static methods.
@@ -86,6 +101,9 @@ public:
   static bool setNextLine(uint8_t lineNumber);
   static void setLastLine();
   static void setMachineType(Machine_t);
+#ifdef ARDUINO_AYAB_ESP32P4
+  static KnittingJob getJob();
+#endif
 };
 
 class Knitter : public KnitterInterface {
@@ -106,6 +124,9 @@ public:
   bool setNextLine(uint8_t lineNumber) final;
   void setLastLine() final;
   void setMachineType(Machine_t) final;
+#ifdef ARDUINO_AYAB_ESP32P4
+  KnittingJob getJob() const final;
+#endif
 
 private:
   void reqLine(uint8_t lineNumber);

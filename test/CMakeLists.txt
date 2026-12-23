@@ -175,6 +175,8 @@ add_executable(${PROJECT_NAME}_esp32p4
     ${SOURCE_DIRECTORY}/global_beeper.cpp
     ${SOURCE_DIRECTORY}/com.cpp
     ${SOURCE_DIRECTORY}/global_com.cpp
+    ${SOURCE_DIRECTORY}/display/machine.cpp
+    ${SOURCE_DIRECTORY}/display/model.cpp
     ${SOURCE_DIRECTORY}/encoders.cpp
     ${SOURCE_DIRECTORY}/global_encoders.cpp
     ${SOURCE_DIRECTORY}/fsm.cpp
@@ -203,6 +205,39 @@ target_link_libraries(${PROJECT_NAME}_esp32p4
     ${COMMON_LINKER_FLAGS}
 )
 add_dependencies(${PROJECT_NAME}_esp32p4 arduino_mock)
+
+# Screens of the display, downloads LVGL. Run it in an empty directory to get images of all screens.
+option(DISPLAY_TESTS "Test the display screens" OFF)
+if(DISPLAY_TESTS)
+    include(FetchContent)
+    set(LV_BUILD_CONF_DIR ${SOURCE_DIRECTORY}/display CACHE PATH "" FORCE)
+    set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(lvgl GIT_REPOSITORY https://github.com/lvgl/lvgl.git GIT_TAG v9.6.1 GIT_SHALLOW ON)
+    FetchContent_MakeAvailable(lvgl)
+
+    add_executable(${PROJECT_NAME}_display_ui
+        ${PROJECT_SOURCE_DIR}/test_display_ui.cpp
+        ${SOURCE_DIRECTORY}/display/ui.cpp
+        ${SOURCE_DIRECTORY}/display/font_row.c
+        ${SOURCE_DIRECTORY}/display/font_title.c
+    )
+    target_include_directories(${PROJECT_NAME}_display_ui
+        PRIVATE
+        ${COMMON_INCLUDES}
+        ${EXTERNAL_LIB_INCLUDES}
+    )
+    target_compile_definitions(${PROJECT_NAME}_display_ui
+        PRIVATE
+        ${COMMON_DEFINES}
+        ARDUINO_AYAB_ESP32P4
+    )
+    target_link_libraries(${PROJECT_NAME}_display_ui
+        lvgl
+        ${COMMON_LINKER_FLAGS}
+    )
+    add_dependencies(${PROJECT_NAME}_display_ui arduino_mock)
+endif()
 
 enable_testing()
 include(GoogleTest)

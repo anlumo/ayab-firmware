@@ -38,3 +38,9 @@ void GlobalSolenoids::setSolenoid(uint8_t solenoid, bool state) {
 void GlobalSolenoids::setSolenoids(uint16_t state) {
   m_instance->setSolenoids(state);
 }
+
+#ifdef ARDUINO_AYAB_ESP32P4
+uint16_t GlobalSolenoids::getSolenoids() {
+  return m_instance->getSolenoids();
+}
+#endif

@@ -87,3 +87,9 @@ void GlobalKnitter::setLastLine() {
 void GlobalKnitter::setMachineType(Machine_t machineType) {
   m_instance->setMachineType(machineType);
 }
+
+#ifdef ARDUINO_AYAB_ESP32P4
+KnittingJob GlobalKnitter::getJob() {
+  return m_instance->getJob();
+}
+#endif
