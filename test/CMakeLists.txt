@@ -169,10 +169,22 @@ add_dependencies(${PROJECT_NAME}_knitter arduino_mock)
 # Hardware-specific code of the AYAB-ESP32-P4 board
 add_executable(${PROJECT_NAME}_esp32p4
     ${PROJECT_SOURCE_DIR}/test_esp32p4.cpp
+    ${PROJECT_SOURCE_DIR}/test_esp32p4_session.cpp
 
     ${SOURCE_DIRECTORY}/beeper.cpp
+    ${SOURCE_DIRECTORY}/global_beeper.cpp
+    ${SOURCE_DIRECTORY}/com.cpp
+    ${SOURCE_DIRECTORY}/global_com.cpp
     ${SOURCE_DIRECTORY}/encoders.cpp
+    ${SOURCE_DIRECTORY}/global_encoders.cpp
+    ${SOURCE_DIRECTORY}/fsm.cpp
+    ${SOURCE_DIRECTORY}/global_fsm.cpp
+    ${SOURCE_DIRECTORY}/knitter.cpp
+    ${SOURCE_DIRECTORY}/global_knitter.cpp
     ${SOURCE_DIRECTORY}/solenoids.cpp
+    ${SOURCE_DIRECTORY}/global_solenoids.cpp
+    ${SOURCE_DIRECTORY}/tester.cpp
+    ${SOURCE_DIRECTORY}/global_tester.cpp
 )
 target_include_directories(${PROJECT_NAME}_esp32p4
     PRIVATE

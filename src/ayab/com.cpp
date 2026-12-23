@@ -220,6 +220,18 @@ void Com::h_reqInit(const uint8_t *buffer, size_t size) {
 
   memset(lineBuffer, 0xFF, MAX_LINE_BUFFER_LEN);
 
+#ifdef ARDUINO_AYAB_ESP32P4
+  // Opening the serial port resets the Arduino Uno, but not this board. So the
+  // last job might have left the firmware in any state.
+  if (GlobalFsm::getState() != OpState::wait_for_machine) {
+    if (GlobalFsm::getState() == OpState::test) {
+      GlobalTester::quitCmd();
+    }
+    GlobalKnitter::init();
+    GlobalFsm::init();
+  }
+#endif
+
   Err_t error = GlobalKnitter::initMachine(machineType);
   send_cnfInit(error);
 }
