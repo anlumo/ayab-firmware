@@ -166,7 +166,34 @@ target_link_libraries(${PROJECT_NAME}_knitter
 )
 add_dependencies(${PROJECT_NAME}_knitter arduino_mock)
 
+# Hardware-specific code of the AYAB-ESP32-P4 board
+add_executable(${PROJECT_NAME}_esp32p4
+    ${PROJECT_SOURCE_DIR}/test_esp32p4.cpp
+
+    ${SOURCE_DIRECTORY}/beeper.cpp
+    ${SOURCE_DIRECTORY}/encoders.cpp
+    ${SOURCE_DIRECTORY}/solenoids.cpp
+)
+target_include_directories(${PROJECT_NAME}_esp32p4
+    PRIVATE
+    ${COMMON_INCLUDES}
+    ${EXTERNAL_LIB_INCLUDES}
+)
+target_compile_definitions(${PROJECT_NAME}_esp32p4
+    PRIVATE
+    ${COMMON_DEFINES}
+    ARDUINO_AYAB_ESP32P4
+)
+target_compile_options(${PROJECT_NAME}_esp32p4 PRIVATE
+    ${COMMON_FLAGS}
+)
+target_link_libraries(${PROJECT_NAME}_esp32p4
+    ${COMMON_LINKER_FLAGS}
+)
+add_dependencies(${PROJECT_NAME}_esp32p4 arduino_mock)
+
 enable_testing()
 include(GoogleTest)
 gtest_discover_tests(${PROJECT_NAME}_uno TEST_PREFIX uno_ XML_OUTPUT_DIR ./xml_out)
 gtest_discover_tests(${PROJECT_NAME}_knitter TEST_PREFIX knitter_ XML_OUTPUT_DIR ./xml_out)
+gtest_discover_tests(${PROJECT_NAME}_esp32p4 TEST_PREFIX esp32p4_ XML_OUTPUT_DIR ./xml_out)

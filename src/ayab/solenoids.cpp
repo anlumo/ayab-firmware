@@ -25,10 +25,46 @@
 
 #include "solenoids.h"
 
+#ifdef ARDUINO_AYAB_ESP32P4
+// MCP23017 registers of port A, each followed by the one of port B
+constexpr uint8_t MCP23017_IODIRA = 0x00U;
+constexpr uint8_t MCP23017_OLATA = 0x14U;
+
+constexpr uint32_t EXPANDER_I2C_FREQUENCY = 400000U;
+
+static void writeExpander(uint8_t reg, uint16_t value) {
+  Wire.beginTransmission(I2Caddr_expander);
+  Wire.write(reg);
+  Wire.write(lowByte(value));
+  Wire.write(highByte(value));
+  Wire.endTransmission();
+}
+
+uint16_t solenoidsToExpander(uint16_t state) {
+  // Solenoids 8..15 are connected to GPA0..GPA7, 0..7 to GPB7..GPB0.
+  uint8_t portB = 0U;
+  for (uint8_t i = 0; i < 8; i++) {
+    if (bitRead(state, i)) {
+      bitSet(portB, 7 - i);
+    }
+  }
+  return static_cast<uint16_t>(portB << 8) | highByte(state);
+}
+#endif
+
 /*!
  * \brief Initialize I2C connection for solenoids.
  */
 void Solenoids::init() {
+#ifdef ARDUINO_AYAB_ESP32P4
+#ifndef AYAB_TESTS
+  Wire.begin(EXPANDER_PIN_SDA, EXPANDER_PIN_SCL, EXPANDER_I2C_FREQUENCY);
+#endif
+  // The expander keeps its state when only the processor is reset, so
+  // switch off all solenoids before enabling the outputs.
+  writeExpander(MCP23017_OLATA, 0x0000U);
+  writeExpander(MCP23017_IODIRA, 0x0000U);
+#else
   mcp_0.begin(I2Caddr_sol1_8);
   mcp_1.begin(I2Caddr_sol9_16);
 
@@ -36,6 +72,7 @@ void Solenoids::init() {
     mcp_0.pinMode(i, OUTPUT);
     mcp_1.pinMode(i, OUTPUT);
   }
+#endif
   solenoidState = 0x0000U;
 }
 
@@ -58,7 +95,7 @@ void Solenoids::setSolenoid(uint8_t solenoid, bool state) {
     bitClear(solenoidState, solenoid);
   }
   if (oldState != solenoidState) {
-#ifndef AYAB_TESTS
+#if !defined(AYAB_TESTS) || defined(ARDUINO_AYAB_ESP32P4)
     write(solenoidState);
 #endif
   }
@@ -73,7 +110,7 @@ void Solenoids::setSolenoid(uint8_t solenoid, bool state) {
 void Solenoids::setSolenoids(uint16_t state) {
   if (state != solenoidState) {
     solenoidState = state;
-#ifndef AYAB_TESTS
+#if !defined(AYAB_TESTS) || defined(ARDUINO_AYAB_ESP32P4)
     write(state);
 #endif
   }
@@ -95,7 +132,11 @@ void Solenoids::setSolenoids(uint16_t state) {
 // GCOVR_EXCL_START
 void Solenoids::write(uint16_t newState) {
   (void)newState;
+#ifdef ARDUINO_AYAB_ESP32P4
+  writeExpander(MCP23017_OLATA, solenoidsToExpander(newState));
+#else
   mcp_0.writeGPIO(lowByte(newState));
   mcp_1.writeGPIO(highByte(newState));
+#endif
 }
 // GCOVR_EXCL_STOP

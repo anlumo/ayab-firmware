@@ -27,7 +27,9 @@
 #include "board.h"
 #include "encoders.h"
 #include <Arduino.h>
+#ifndef ARDUINO_AYAB_ESP32P4
 #include <Adafruit_MCP23008.h>
+#endif
 #include <Wire.h>
 
 // Different machines have a different number of solenoids.
@@ -36,6 +38,15 @@ constexpr uint8_t SOLENOIDS_NUM[NUM_MACHINES] = {16U, 16U, 12U};
 constexpr uint8_t HALF_SOLENOIDS_NUM[NUM_MACHINES] = {8U, 8U, 6U};
 constexpr uint8_t SOLENOIDS_I2C_ADDRESS_MASK = 0x20U;
 constexpr uint8_t SOLENOID_BUFFER_SIZE = 16U;
+
+#ifdef ARDUINO_AYAB_ESP32P4
+/*!
+ * \brief Convert the solenoid state to the outputs of the MCP23017.
+ * \param state Two bytes describing the state of the solenoids, one bit per solenoid.
+ * \return Port A in the low byte, port B in the high byte.
+ */
+uint16_t solenoidsToExpander(uint16_t state);
+#endif
 
 class SolenoidsInterface {
 public:
@@ -84,8 +95,10 @@ private:
   uint16_t solenoidState = 0x0000U;
   void write(uint16_t state);
 
+#ifndef ARDUINO_AYAB_ESP32P4
   Adafruit_MCP23008 mcp_0 = Adafruit_MCP23008();
   Adafruit_MCP23008 mcp_1 = Adafruit_MCP23008();
+#endif
 };
 
 #endif // SOLENOIDS_H_

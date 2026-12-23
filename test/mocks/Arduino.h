@@ -52,6 +52,11 @@
 #define A6 6
 #define A7 7
 
+#ifdef ARDUINO_AYAB_ESP32P4
+// The mocked `analogRead()` returns millivolts in the tests for this board
+#define analogReadMilliVolts(pin) analogRead(pin)
+#endif
+
 #define NOT_AN_INTERRUPT -1
 #define digitalPinToInterrupt(p)  ((p) == 2 ? 0 : ((p) == 3 ? 1 : NOT_AN_INTERRUPT))
 

@@ -25,6 +25,7 @@
 #include <Arduino.h>
 
 #include "beeper.h"
+#include "board.h"
 #include "com.h"
 #include "encoders.h"
 #include "fsm.h"
@@ -76,10 +77,10 @@ void stackCanaryCheck() {
       Serial.print("PANIC");
       pinMode(LED_BUILTIN, OUTPUT);
       pinMode(LED_PIN_B, OUTPUT);
-      digitalWrite(LED_PIN_B, LOW);
+      writeLed(LED_PIN_B, LOW);
       digitalWrite(LED_BUILTIN, LOW);
       delay(200);
-      digitalWrite(LED_PIN_B, HIGH);
+      writeLed(LED_PIN_B, HIGH);
       digitalWrite(LED_BUILTIN, HIGH);
       delay(200);
     }
@@ -95,6 +96,7 @@ void stackCanaryCheck() {
 
 void setup() {
   stackCanarySetup();
+  initBoard();
 
   GlobalBeeper::init(false);
   GlobalCom::init();

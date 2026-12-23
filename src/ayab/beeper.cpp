@@ -34,6 +34,14 @@
 void Beeper::init(bool enabled) {
   m_currentState = BeepState::Idle;
   m_enabled = enabled;
+#ifdef ARDUINO_AYAB_ESP32P4
+#ifndef AYAB_TESTS
+  // Set the frequency used by `analogWrite()`
+  ledcAttach(PIEZO_PIN, BEEP_FREQUENCY, 8);
+#endif
+  // There might be a beep in progress
+  analogWrite(PIEZO_PIN, BEEP_NO_DUTY);
+#endif
 }
 
 /*!

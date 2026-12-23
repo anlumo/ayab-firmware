@@ -35,9 +35,17 @@ constexpr uint8_t BEEP_NUM_FINISHEDLINE = 3U;
 constexpr uint8_t BEEP_NUM_ENDWORK = 10U;
 constexpr uint8_t BEEP_NUM_ERROR = 15U;
 
+#ifdef ARDUINO_AYAB_ESP32P4
+// Magnetic buzzer, switched by a transistor
+constexpr uint8_t BEEP_ON_DUTY = 128U;
+constexpr uint8_t BEEP_OFF_DUTY = 0U;
+constexpr uint8_t BEEP_NO_DUTY = 0U;
+constexpr uint32_t BEEP_FREQUENCY = 2700U; // Hz, resonance of the MLT-8530
+#else
 constexpr uint8_t BEEP_ON_DUTY = 0U;
 constexpr uint8_t BEEP_OFF_DUTY = 20U;
 constexpr uint8_t BEEP_NO_DUTY = 255U;
+#endif
 
 class BeeperInterface {
 public:

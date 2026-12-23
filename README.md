@@ -43,6 +43,16 @@ To set up a working development environment follow these steps:
     Please [download the PlatformIO plugin](https://platformio.org/install/integration) for your favorite IDE, i.e. VSCode.
     Then, open the ayab-firmware project and hit Build and/or Upload to compile and upload to hardware.
 
+### Building for the AYAB-ESP32-P4 board
+
+The environment `ayab-esp32p4` is for the AYAB-ESP32-P4 board with a Waveshare ESP32-P4-WIFI6-DB module (chip revision 3.x). It has not been tested on hardware yet. Connect the USB-C port of the module and run:
+
+```bash
+platformio run --environment ayab-esp32p4 --target upload
+```
+
+The first build downloads several gigabytes of tools.
+
 ### Enabling stack overflow detection
 
 You can build a version of the firmware that will try to detect memory corruption due to stack overflow as soon as it happens.

@@ -118,6 +118,17 @@ constexpr uint16_t FILTER_R_MAX[NUM_MACHINES] = {1023U, 600U, 600U};
 constexpr uint16_t SOLENOIDS_BITMASK = 0xFFFFU;
 
 /*!
+ * \brief Read an analog hall sensor.
+ * \param pin Analog pin.
+ * \return Sensor voltage, 0..1023 for 0..5V.
+ */
+#ifdef ARDUINO_AYAB_ESP32P4
+uint16_t readHallSensor(uint8_t pin);
+#else
+inline uint16_t readHallSensor(uint8_t pin) { return analogRead(pin); }
+#endif
+
+/*!
  * \brief Encoder interface.
  *
  * Encoders for BeltShift, Direction, Active Hall sensor and Carriage Type.

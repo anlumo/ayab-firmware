@@ -194,8 +194,8 @@ void Tester::loop() {
  * \brief Interrupt service routine for encoder A.
  */
 void Tester::encoderChange() {
-  digitalWrite(LED_PIN_A, digitalRead(ENC_PIN_A));
-  digitalWrite(LED_PIN_B, digitalRead(ENC_PIN_B));
+  writeLed(LED_PIN_A, digitalRead(ENC_PIN_A));
+  writeLed(LED_PIN_B, digitalRead(ENC_PIN_B));
 }
 #endif // AYAB_TESTS
 
@@ -219,8 +219,8 @@ void Tester::setUp() {
 
 #ifndef AYAB_TESTS
   // Attach interrupts for both encoder pins
-  attachInterrupt(digitalPinToInterrupt(ENC_PIN_A), GlobalTester::encoderChange, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(ENC_PIN_B), GlobalTester::encoderChange, CHANGE);
+  attachEncoderInterrupt(ENC_PIN_A, GlobalTester::encoderChange);
+  attachEncoderInterrupt(ENC_PIN_B, GlobalTester::encoderChange);
 #endif // AYAB_TESTS
 
   m_autoReadOn = false;
@@ -258,10 +258,16 @@ void Tester::readEncoders() const {
  * \brief Read the End of Line sensors.
  */
 void Tester::readEOLsensors() {
-  auto hallSensor = static_cast<uint16_t>(analogRead(EOL_PIN_L));
+  auto hallSensor = readHallSensor(EOL_PIN_L);
   snprintf(buf, BUFFER_LEN, "  EOL_L: %hu", hallSensor);
   GlobalCom::sendMsg(AYAB_API::testRes, buf);
   if (m_machineType == Machine_t::Kh910) {
+#ifdef ARDUINO_AYAB_ESP32P4
+    snprintf(buf, BUFFER_LEN, "  EOL_R_K: %s", digitalRead(EOL_PIN_R_K) ? "HIGH" : "LOW");
+    GlobalCom::sendMsg(AYAB_API::testRes, buf);
+    snprintf(buf, BUFFER_LEN, " EOL_R_L: %s", digitalRead(EOL_PIN_R_L) ? "HIGH" : "LOW");
+    GlobalCom::sendMsg(AYAB_API::testRes, buf);
+#else
     pinMode(EOL_PIN_R, INPUT_PULLUP);
     pinMode(EOL_PIN_R_L, INPUT_PULLUP);
     snprintf(buf, BUFFER_LEN, "  EOL_R_K: %s", digitalRead(EOL_PIN_R) ? "HIGH" : "LOW");
@@ -278,9 +284,12 @@ void Tester::readEOLsensors() {
     pinMode(EOL_PIN_R_DETECT, INPUT);
     snprintf(buf, BUFFER_LEN, " EOL_R_L: %s", digitalRead(EOL_PIN_R_L) ? "HIGH" : "LOW");
     GlobalCom::sendMsg(AYAB_API::testRes, buf);
+#endif // ARDUINO_AYAB_ESP32P4
   } else {
+#ifndef ARDUINO_AYAB_ESP32P4
     pinMode(EOL_PIN_R, INPUT);
-    hallSensor = static_cast<uint16_t>(analogRead(EOL_PIN_R));
+#endif
+    hallSensor = readHallSensor(EOL_PIN_R);
     snprintf(buf, BUFFER_LEN, "  EOL_R: %hu", hallSensor);
     GlobalCom::sendMsg(AYAB_API::testRes, buf);
   }
@@ -301,8 +310,8 @@ void Tester::autoRead() {
  */
 void Tester::autoTestEven() const {
   GlobalCom::sendMsg(AYAB_API::testRes, "Set even solenoids\n");
-  digitalWrite(LED_PIN_A, HIGH);
-  digitalWrite(LED_PIN_B, HIGH);
+  writeLed(LED_PIN_A, HIGH);
+  writeLed(LED_PIN_B, HIGH);
   GlobalSolenoids::setSolenoids(0xAAAA);
 }
 
@@ -311,8 +320,8 @@ void Tester::autoTestEven() const {
  */
 void Tester::autoTestOdd() const {
   GlobalCom::sendMsg(AYAB_API::testRes, "Set odd solenoids\n");
-  digitalWrite(LED_PIN_A, LOW);
-  digitalWrite(LED_PIN_B, LOW);
+  writeLed(LED_PIN_A, LOW);
+  writeLed(LED_PIN_B, LOW);
   GlobalSolenoids::setSolenoids(0x5555);
 }
 

@@ -28,6 +28,16 @@
 
 #include "encoders.h"
 
+#ifdef ARDUINO_AYAB_ESP32P4
+constexpr uint32_t HALL_VALUE_MAX = 1023U;
+// A divider on the board scales the sensor voltage by 0.6
+constexpr uint32_t HALL_FULL_SCALE_MV = 3000U;
+
+uint16_t readHallSensor(uint8_t pin) {
+  uint32_t value = analogReadMilliVolts(pin) * HALL_VALUE_MAX / HALL_FULL_SCALE_MV;
+  return value > HALL_VALUE_MAX ? HALL_VALUE_MAX : value;
+}
+#endif
 
 /*!
  * \brief Service encoder A interrupt routine.
@@ -55,9 +65,15 @@ void Encoders::encA_interrupt() {
 uint16_t Encoders::getHallValue(Direction_t pSensor) {
   switch (pSensor) {
   case Direction_t::Left:
-    return analogRead(EOL_PIN_L);
+    return readHallSensor(EOL_PIN_L);
   case Direction_t::Right:
-    return analogRead(EOL_PIN_R);
+#ifdef ARDUINO_AYAB_ESP32P4
+    // The knit signal of the KH910 has its own digital pin on this board
+    if (m_machineType == Machine_t::Kh910) {
+      return digitalRead(EOL_PIN_R_K) == HIGH ? HALL_VALUE_MAX : 0U;
+    }
+#endif
+    return readHallSensor(EOL_PIN_R);
   default:
     return 0;
   }
@@ -126,7 +142,7 @@ Machine_t Encoders::getMachineType() {
 // Private Methods
 
 Carriage_t Encoders::detectCarriageLeft() {
-  uint16_t hallValue = analogRead(EOL_PIN_L);
+  uint16_t hallValue = readHallSensor(EOL_PIN_L);
   if (hallValue > FILTER_L_MAX[static_cast<uint8_t>(m_machineType)]) {
     return Carriage_t::Knit;
   } else if (hallValue < FILTER_L_MIN[static_cast<uint8_t>(m_machineType)]){
@@ -137,6 +153,15 @@ Carriage_t Encoders::detectCarriageLeft() {
 
 Carriage_t Encoders::detectCarriageRight() {
   if (m_machineType == MachineType::Kh910) {
+#ifdef ARDUINO_AYAB_ESP32P4
+    // Both signals are always connected on this board
+    if (digitalRead(EOL_PIN_R_L) == HIGH) {
+      return Carriage_t::Lace;
+    }
+    if (digitalRead(EOL_PIN_R_K) == LOW) {
+      return Carriage_t::Knit;
+    }
+#else
     pinMode(EOL_PIN_R_L, INPUT_PULLUP);
     // Set EOL_PIN_R_DETECT to LOW to detect if it is connected to EOL_PIN_R_L
     pinMode(EOL_PIN_R_DETECT, OUTPUT);
@@ -159,9 +184,12 @@ Carriage_t Encoders::detectCarriageRight() {
     if (digitalRead(EOL_PIN_R) == LOW) {
       return Carriage_t::Knit;
     }
+#endif // ARDUINO_AYAB_ESP32P4
   } else {
+#ifndef ARDUINO_AYAB_ESP32P4
     pinMode(EOL_PIN_R, INPUT);
-    uint16_t hallValue = analogRead(EOL_PIN_R);
+#endif
+    uint16_t hallValue = readHallSensor(EOL_PIN_R);
     if (hallValue > FILTER_R_MAX[static_cast<uint8_t>(m_machineType)]) {
       return Carriage_t::Knit;
     } else if (hallValue < FILTER_R_MIN[static_cast<uint8_t>(m_machineType)]){

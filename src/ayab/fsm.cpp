@@ -109,14 +109,14 @@ void Fsm::dispatch() {
  * \brief Action of machine in state `wait_for_machine`.
  */
 void Fsm::state_wait_for_machine() const {
-  digitalWrite(LED_PIN_A, LOW); // green LED off
+  writeLed(LED_PIN_A, LOW); // green LED off
 }
 
 /*!
  * \brief Action of machine in state `OpState::init`.
  */
 void Fsm::state_init() {
-  digitalWrite(LED_PIN_A, LOW); // green LED off
+  writeLed(LED_PIN_A, LOW); // green LED off
   if (GlobalKnitter::isReady()) {
     setState(OpState::ready);
   }
@@ -126,14 +126,14 @@ void Fsm::state_init() {
  * \brief Action of machine in state `OpState::ready`.
  */
 void Fsm::state_ready() const {
-  digitalWrite(LED_PIN_A, LOW); // green LED off
+  writeLed(LED_PIN_A, LOW); // green LED off
 }
 
 /*!
  * \brief Action of machine in state `OpState::knit`.
  */
 void Fsm::state_knit() const {
-  digitalWrite(LED_PIN_A, HIGH); // green LED on
+  writeLed(LED_PIN_A, HIGH); // green LED on
   GlobalKnitter::knit();
 }
 
@@ -155,7 +155,7 @@ void Fsm::state_test() const {
 void Fsm::state_error() {
   if (m_nextState == OpState::init) {
     // exit error state
-    digitalWrite(LED_PIN_B, LOW); // yellow LED off
+    writeLed(LED_PIN_B, LOW); // yellow LED off
     GlobalKnitter::init();
     return;
   }
@@ -163,8 +163,8 @@ void Fsm::state_error() {
   // send `indState` and flash LEDs
   unsigned long now = millis();
   if (now - m_flashTime >= FLASH_DELAY) {
-    digitalWrite(LED_PIN_A, m_flash);  // green LED
-    digitalWrite(LED_PIN_B, !m_flash); // yellow LED
+    writeLed(LED_PIN_A, m_flash);  // green LED
+    writeLed(LED_PIN_B, !m_flash); // yellow LED
     m_flash = !m_flash;
     m_flashTime = now;
 

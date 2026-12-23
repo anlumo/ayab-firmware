@@ -49,10 +49,14 @@ void Knitter::init() {
   pinMode(ENC_PIN_A, INPUT);
   pinMode(ENC_PIN_B, INPUT);
   pinMode(ENC_PIN_C, INPUT);
+#ifdef ARDUINO_AYAB_ESP32P4
+  pinMode(EOL_PIN_R_K, INPUT);
+  pinMode(EOL_PIN_R_L, INPUT);
+#endif
   pinMode(LED_PIN_A, OUTPUT);
   pinMode(LED_PIN_B, OUTPUT);
-  digitalWrite(LED_PIN_A, 1);
-  digitalWrite(LED_PIN_B, 1);
+  writeLed(LED_PIN_A, 1);
+  writeLed(LED_PIN_B, 1);
 #if DBG_NOMACHINE
   pinMode(DBG_BTN_PIN, INPUT);
 #endif
@@ -94,7 +98,7 @@ void Knitter::setUpInterrupt() {
   // Attaching ENC_PIN_A, Interrupt #0
   // This interrupt cannot be enabled until
   // the machine type has been validated.
-  attachInterrupt(digitalPinToInterrupt(ENC_PIN_A), GlobalKnitter::isr, CHANGE);
+  attachEncoderInterrupt(ENC_PIN_A, GlobalKnitter::isr);
 #endif // AYAB_TESTS
 }
 
