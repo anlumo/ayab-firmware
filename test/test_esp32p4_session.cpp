@@ -20,23 +20,9 @@
  *    http://ayab-knitting.com
  */
 
-#include <gtest/gtest.h>
+#include "esp32p4_session.h"
 
 #include <initializer_list>
-#include <vector>
-
-#include <beeper.h>
-#include <com.h>
-#include <display/machine.h>
-#include <display/model.h>
-#include <encoders.h>
-#include <fsm.h>
-#include <knitter.h>
-#include <solenoids.h>
-#include <tester.h>
-#include <Wire.h>
-
-using namespace ::testing;
 
 static Beeper beeper;
 static Com com;
@@ -53,113 +39,6 @@ FsmInterface *GlobalFsm::m_instance = &fsm;
 KnitterInterface *GlobalKnitter::m_instance = &knitter;
 SolenoidsInterface *GlobalSolenoids::m_instance = &solenoids;
 TesterInterface *GlobalTester::m_instance = &tester;
-
-class Esp32P4SessionTest : public ::testing::Test {
-protected:
-  void SetUp() override {
-    arduinoMock = arduinoMockInstance();
-    wireMock = WireMockInstance();
-    EXPECT_CALL(*arduinoMock, pinMode).Times(AnyNumber());
-    EXPECT_CALL(*arduinoMock, digitalWrite).Times(AnyNumber());
-    EXPECT_CALL(*arduinoMock, analogWrite).Times(AnyNumber());
-    EXPECT_CALL(*arduinoMock, digitalRead).WillRepeatedly([this](uint8_t pin) { return pins[pin]; });
-    EXPECT_CALL(*arduinoMock, analogRead).WillRepeatedly([this](uint8_t pin) {
-      return pin == EOL_PIN_L ? hallLeft : hallRight;
-    });
-    EXPECT_CALL(*arduinoMock, millis).WillRepeatedly([this] { return now; });
-    EXPECT_CALL(*wireMock, beginTransmission(_)).Times(AnyNumber());
-    EXPECT_CALL(*wireMock, write(An<uint8_t>())).Times(AnyNumber());
-    EXPECT_CALL(*wireMock, endTransmission()).Times(AnyNumber());
-    pins[EOL_PIN_R_K] = HIGH;
-    GlobalFsm::init();
-    GlobalKnitter::init();
-  }
-
-  void TearDown() override {
-    releaseWireMock();
-    releaseArduinoMock();
-  }
-
-  static uint8_t crc8(const std::vector<uint8_t> &data) {
-    uint8_t crc = 0;
-    for (uint8_t byte : data) {
-      crc ^= byte;
-      for (int i = 0; i < 8; i++) {
-        crc = (crc & 1) ? (crc >> 1) ^ 0x8C : crc >> 1;
-      }
-    }
-    return crc;
-  }
-
-  // A message from the PC, followed by one run of the main loop
-  void receive(AYAB_API_t id, std::vector<uint8_t> data) {
-    data.insert(data.begin(), static_cast<uint8_t>(id));
-    data.push_back(crc8(data));
-    com.onPacketReceived(data.data(), data.size());
-    GlobalFsm::dispatch();
-    status(); // the display takes samples all the time
-  }
-
-  void reqInit(Machine_t machine) {
-    receive(AYAB_API::reqInit, {static_cast<uint8_t>(machine)});
-  }
-
-  // Move the carriage by one needle: one period of the encoder signals
-  void step(Direction_t direction) {
-    carriageNeedle += direction == Direction_t::Right ? 1 : -1;
-    // The knit carriage has a north pole, the sensors are at the first and the last needle
-    hallLeft = carriageNeedle == 0 ? 2500 : 1500;
-    hallRight = carriageNeedle == 199 ? 2500 : 1500;
-    pins[ENC_PIN_A] = HIGH;
-    pins[ENC_PIN_B] = direction == Direction_t::Right ? HIGH : LOW;
-    GlobalKnitter::m_instance->isr();
-    GlobalFsm::dispatch();
-    pins[ENC_PIN_A] = LOW;
-    pins[ENC_PIN_B] = !pins[ENC_PIN_B];
-    GlobalKnitter::m_instance->isr();
-    GlobalFsm::dispatch();
-  }
-
-  void moveTo(int needle) {
-    while (carriageNeedle != needle) {
-      step(needle > carriageNeedle ? Direction_t::Right : Direction_t::Left);
-    }
-  }
-
-  // Up to the state `ready`, with the carriage at the left side
-  void prepareJob() {
-    reqInit(Machine_t::Kh930);
-    carriageNeedle = -20;
-    moveTo(10);
-    ASSERT_EQ(GlobalFsm::getState(), OpState::ready);
-    moveTo(-25);
-  }
-
-  void startJob(uint8_t startNeedle, uint8_t stopNeedle) {
-    prepareJob();
-    receive(AYAB_API::reqStart, {startNeedle, stopNeedle, 0U});
-    GlobalFsm::dispatch();
-    ASSERT_EQ(GlobalFsm::getState(), OpState::knit);
-  }
-
-  void sendLine(uint8_t lineNumber, uint8_t color = 0U, bool last = false, uint8_t pattern = 0x0FU) {
-    std::vector<uint8_t> data = {lineNumber, color, static_cast<uint8_t>(last)};
-    data.insert(data.end(), 25, pattern);
-    receive(AYAB_API::cnfLine, data);
-  }
-
-  const DisplayStatus &status() { return model.update(sampleMachine(), now); }
-
-  ArduinoMock *arduinoMock;
-  WireMock *wireMock;
-
-  unsigned long now = 0;
-  int pins[64] = {0};
-  int hallLeft = 1500; // mV
-  int hallRight = 1500; // mV
-  int carriageNeedle = 0;
-  DisplayModel model;
-};
 
 // Opening the serial port resets the Arduino Uno, but not this board: the PC
 // starts the next job while the firmware is still in the state of the last one.

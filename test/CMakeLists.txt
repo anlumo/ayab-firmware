@@ -169,6 +169,7 @@ add_dependencies(${PROJECT_NAME}_knitter arduino_mock)
 # Hardware-specific code of the AYAB-ESP32-P4 board
 add_executable(${PROJECT_NAME}_esp32p4
     ${PROJECT_SOURCE_DIR}/test_esp32p4.cpp
+    ${PROJECT_SOURCE_DIR}/test_esp32p4_patterns.cpp
     ${PROJECT_SOURCE_DIR}/test_esp32p4_session.cpp
 
     ${SOURCE_DIRECTORY}/beeper.cpp
@@ -183,6 +184,12 @@ add_executable(${PROJECT_NAME}_esp32p4
     ${SOURCE_DIRECTORY}/global_fsm.cpp
     ${SOURCE_DIRECTORY}/knitter.cpp
     ${SOURCE_DIRECTORY}/global_knitter.cpp
+    ${SOURCE_DIRECTORY}/patterns/editor.cpp
+    ${SOURCE_DIRECTORY}/patterns/job.cpp
+    ${SOURCE_DIRECTORY}/patterns/library.cpp
+    ${SOURCE_DIRECTORY}/patterns/pattern.cpp
+    ${SOURCE_DIRECTORY}/patterns/request.cpp
+    ${SOURCE_DIRECTORY}/patterns/store.cpp
     ${SOURCE_DIRECTORY}/solenoids.cpp
     ${SOURCE_DIRECTORY}/global_solenoids.cpp
     ${SOURCE_DIRECTORY}/tester.cpp
@@ -219,6 +226,13 @@ if(DISPLAY_TESTS)
     add_executable(${PROJECT_NAME}_display_ui
         ${PROJECT_SOURCE_DIR}/test_display_ui.cpp
         ${SOURCE_DIRECTORY}/display/ui.cpp
+        ${SOURCE_DIRECTORY}/display/ui_patterns.cpp
+        ${SOURCE_DIRECTORY}/display/ui_widgets.cpp
+        ${SOURCE_DIRECTORY}/patterns/editor.cpp
+        ${SOURCE_DIRECTORY}/patterns/library.cpp
+        ${SOURCE_DIRECTORY}/patterns/pattern.cpp
+        ${SOURCE_DIRECTORY}/patterns/request.cpp
+        ${SOURCE_DIRECTORY}/patterns/store.cpp
         ${SOURCE_DIRECTORY}/display/font_row.c
         ${SOURCE_DIRECTORY}/display/font_title.c
     )

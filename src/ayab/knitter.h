@@ -40,6 +40,13 @@ struct KnittingJob {
   bool lastLine;
   const uint8_t *line; // `nullptr` if there is no job
 };
+
+/// Is a job complete, and no new one started? After the last line, the firmware
+/// goes back to `init`, and from there to `ready` as soon as the carriage passes
+/// a turn mark.
+inline bool isJobFinished(OpState_t state, bool lastLine) {
+  return lastLine && (state == OpState::init || state == OpState::ready);
+}
 #endif
 
 class KnitterInterface {

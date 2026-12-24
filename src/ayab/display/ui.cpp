@@ -26,25 +26,10 @@
 
 #include <lvgl.h>
 
+#include "ui_widgets.h"
+
 LV_FONT_DECLARE(ayab_font_row)
 LV_FONT_DECLARE(ayab_font_title)
-
-static const lv_font_t *const FONT_SMALL = &lv_font_montserrat_28;
-static const lv_font_t *const FONT_MEDIUM = &lv_font_montserrat_36;
-static const lv_font_t *const FONT_LARGE = &lv_font_montserrat_48;
-
-constexpr uint32_t COLOR_BACKGROUND = 0x0F1417U;
-constexpr uint32_t COLOR_SURFACE = 0x263038U;
-constexpr uint32_t COLOR_TEXT = 0xF2F5F7U;
-constexpr uint32_t COLOR_MUTED = 0xA3B0BAU;
-constexpr uint32_t COLOR_GOOD = 0x43D787U;
-constexpr uint32_t COLOR_ATTENTION = 0xFFB52EU;
-constexpr uint32_t COLOR_BAD = 0xFF6B5EU;
-constexpr uint32_t COLOR_INFO = 0x6CB8FFU;
-constexpr uint32_t COLOR_NEEDLE_IDLE = 0x5A6872U;
-constexpr uint32_t COLOR_NEEDLE_UNUSED = 0x2B353DU;
-
-constexpr int32_t MARGIN = 48;
 
 // Needle bed
 constexpr int32_t BED_Y = 318;
@@ -67,7 +52,10 @@ static lv_obj_t *s_bed;
 static lv_obj_t *s_marker;
 static lv_obj_t *s_markerLabel;
 static lv_obj_t *s_scale[5];
+static lv_obj_t *s_patternsButton;
 static lv_obj_t *s_testButton;
+static lv_obj_t *s_stopButton;
+static lv_obj_t *s_stopDialog = nullptr;
 static lv_obj_t *s_version;
 
 static lv_obj_t *s_testScreen;
@@ -78,80 +66,15 @@ static lv_obj_t *s_sensorText[NUM_SENSORS];
 enum { SIGNAL_KNIT, SIGNAL_LACE, SIGNAL_A, SIGNAL_B, SIGNAL_BELT, NUM_SIGNALS };
 static lv_obj_t *s_signals[NUM_SIGNALS];
 
-// Helpers. LVGL redraws an object whenever a property is set, so only set the
-// ones that change.
-
-static bool setText(lv_obj_t *label, const char *text) {
-  if (strcmp(lv_label_get_text(label), text) == 0) {
-    return false;
-  }
-  lv_label_set_text(label, text);
-  return true;
-}
-
-static void setTextColor(lv_obj_t *obj, uint32_t color) {
-  if (!lv_color_eq(lv_obj_get_style_text_color(obj, LV_PART_MAIN), lv_color_hex(color))) {
-    lv_obj_set_style_text_color(obj, lv_color_hex(color), 0);
-  }
-}
-
-static void setBackground(lv_obj_t *obj, uint32_t color) {
-  if (!lv_color_eq(lv_obj_get_style_bg_color(obj, LV_PART_MAIN), lv_color_hex(color))) {
-    lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0);
-  }
-}
-
-static void setVisible(lv_obj_t *obj, bool visible) {
-  if (visible == lv_obj_is_hidden(obj)) {
-    lv_obj_set_hidden(obj, !visible);
-  }
-}
-
-static lv_obj_t *createScreen() {
-  lv_obj_t *screen = lv_obj_create(nullptr);
-  lv_obj_set_style_bg_color(screen, lv_color_hex(COLOR_BACKGROUND), 0);
-  lv_obj_set_style_text_color(screen, lv_color_hex(COLOR_TEXT), 0);
-  lv_obj_set_scrollable(screen, false);
-  return screen;
-}
-
-static lv_obj_t *createLabel(lv_obj_t *parent, const lv_font_t *font, int32_t x, int32_t y, const char *text = "") {
-  lv_obj_t *label = lv_label_create(parent);
-  lv_obj_set_style_text_font(label, font, 0);
-  lv_obj_set_pos(label, x, y);
-  lv_label_set_text(label, text);
-  return label;
-}
-
-static lv_obj_t *createBox(lv_obj_t *parent, int32_t x, int32_t y, int32_t width, int32_t height, uint32_t color) {
-  lv_obj_t *box = lv_obj_create(parent);
-  lv_obj_remove_style_all(box);
-  lv_obj_set_pos(box, x, y);
-  lv_obj_set_size(box, width, height);
-  lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(box, lv_color_hex(color), 0);
-  lv_obj_set_scrollable(box, false);
-  lv_obj_set_clickable(box, false);
-  return box;
-}
-
 static void onButton(lv_event_t *event) {
   const auto packed = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(event)));
   s_sendCommand({static_cast<DisplayAction>(packed >> 8U), static_cast<uint8_t>(packed & 0xFFU)});
 }
 
-static lv_obj_t *createButton(lv_obj_t *parent, int32_t x, int32_t y, int32_t width, int32_t height,
-                              const char *text, DisplayAction action, uint8_t value = 0U) {
-  lv_obj_t *button = createBox(parent, x, y, width, height, COLOR_SURFACE);
-  lv_obj_set_clickable(button, true);
-  lv_obj_set_style_radius(button, 12, 0);
-  lv_obj_set_style_outline_width(button, 4, LV_STATE_PRESSED);
-  lv_obj_set_style_outline_color(button, lv_color_hex(COLOR_TEXT), LV_STATE_PRESSED);
-  lv_obj_t *label = createLabel(button, FONT_MEDIUM, 0, 0, text);
-  lv_obj_center(label);
+static lv_obj_t *createCommandButton(lv_obj_t *parent, int32_t x, int32_t y, int32_t width, int32_t height,
+                                     const char *text, DisplayAction action, uint8_t value = 0U) {
   const uintptr_t packed = (static_cast<uintptr_t>(action) << 8U) | value;
-  lv_obj_add_event_cb(button, onButton, LV_EVENT_CLICKED, reinterpret_cast<void *>(packed));
-  return button;
+  return createButton(parent, x, y, width, height, text, FONT_MEDIUM, onButton, reinterpret_cast<void *>(packed));
 }
 
 // Main screen
@@ -186,6 +109,19 @@ static void drawBed(lv_event_t *event) {
   }
 }
 
+static bool isStoppable(const DisplayStatus &status) {
+  return status.patternJob && status.view != DisplayView::finished;
+}
+
+static void askToStop(lv_event_t *) {
+  s_stopDialog = showQuestion(s_mainScreen, "Stop knitting? You can continue with the same row later.", "Keep knitting",
+                              "Stop knitting", [] {
+                                s_sendCommand({DisplayAction::stopPattern, 0U});
+                                patternsContinue(s_status.row);
+                              });
+  lv_obj_add_event_cb(s_stopDialog, [](lv_event_t *) { s_stopDialog = nullptr; }, LV_EVENT_DELETE, nullptr);
+}
+
 static void createMainScreen() {
   s_mainScreen = createScreen();
 
@@ -216,7 +152,11 @@ static void createMainScreen() {
   setTextColor(s_markerLabel, COLOR_BACKGROUND);
   lv_obj_center(s_markerLabel);
 
-  s_testButton = createButton(s_mainScreen, MARGIN, 332, 360, 100, "Hardware test", DisplayAction::startTest);
+  s_patternsButton = createButton(s_mainScreen, MARGIN, 332, 360, 100, "Patterns", FONT_MEDIUM,
+                                  [](lv_event_t *) { patternsOpen(); });
+  setButtonActive(s_patternsButton, true);
+  s_testButton = createCommandButton(s_mainScreen, MARGIN + 384, 332, 360, 100, "Hardware test", DisplayAction::startTest);
+  s_stopButton = createButton(s_mainScreen, 900, 28, 200, 88, "Stop", FONT_MEDIUM, askToStop);
   char text[48];
   snprintf(text, sizeof(text), "Firmware %u.%u.%u", FW_VERSION_MAJ, FW_VERSION_MIN, FW_VERSION_PATCH);
   s_version = createLabel(s_mainScreen, FONT_SMALL, 0, 0, text);
@@ -260,7 +200,7 @@ struct ViewText {
 static ViewText viewText(DisplayView view) {
   switch (view) {
   case DisplayView::idle:
-    return {"Waiting for the computer", COLOR_TEXT, "Choose a pattern in the AYAB app and start knitting there."};
+    return {"Ready to knit", COLOR_TEXT, "Start knitting in the AYAB app, or choose a stored pattern."};
   case DisplayView::findCarriage:
     return {"Move the carriage", COLOR_ATTENTION,
             "Start outside a turn mark and move it inwards."};
@@ -273,7 +213,7 @@ static ViewText viewText(DisplayView view) {
   case DisplayView::lastPass:
     return {"Pattern complete", COLOR_ATTENTION, "Move the carriage across once more to finish."};
   case DisplayView::finished:
-    return {"Finished", COLOR_GOOD, "Start the next pattern in the AYAB app."};
+    return {"Finished", COLOR_GOOD, "Start the next pattern in the AYAB app, or choose a stored one."};
   default:
     return {"Error", COLOR_BAD, "Check the AYAB app."};
   }
@@ -283,7 +223,7 @@ static void updateRow(const DisplayStatus &status) {
   const bool visible = status.row > 0U;
   setVisible(s_row, visible);
   setVisible(s_rowCaption, visible);
-  setVisible(s_color, visible && status.severalColors && status.view != DisplayView::finished);
+  setVisible(s_color, visible && (status.severalColors || status.patternJob) && status.view != DisplayView::finished);
   if (!visible) {
     return;
   }
@@ -293,7 +233,11 @@ static void updateRow(const DisplayStatus &status) {
   // With several colors, each pass of the carriage knits only one of them
   const char *caption = status.severalColors ? "Pass" : status.view == DisplayView::finished ? "Rows" : "Row";
   changed = setText(s_rowCaption, caption) || changed;
-  snprintf(text, sizeof(text), "Yarn %c", 'A' + status.color % 26);
+  if (status.patternJob) {
+    snprintf(text, sizeof(text), "of %lu", static_cast<unsigned long>(status.totalRows));
+  } else {
+    snprintf(text, sizeof(text), "Yarn %c", 'A' + status.color % 26);
+  }
   changed = setText(s_color, text) || changed;
   if (changed) {
     lv_obj_align_to(s_rowCaption, s_row, LV_ALIGN_OUT_LEFT_TOP, -28, 6);
@@ -340,11 +284,16 @@ static void updateBed(const DisplayStatus &status, bool visible, bool changed) {
   }
 }
 
+/// Neither the PC nor a stored pattern uses the machine
+static bool isMachineIdle(DisplayView view) { return view == DisplayView::idle || view == DisplayView::finished; }
+
 static void updateMainScreen(const DisplayStatus &status, bool bedChanged) {
   ViewText text = viewText(status.view);
   uint32_t hintColor = COLOR_MUTED;
   if (status.view == DisplayView::knitting) {
-    text.hint = machineName(status.machine);
+    text.hint = status.patternJob ? patternsJobName() : machineName(status.machine);
+  } else if (status.view == DisplayView::findCarriage && status.patternJob) {
+    text.hint = "Start outside a turn mark and move it to the other side. This selects the needles of the first row.";
   }
   if (status.error != ErrorCode::success && (status.view == DisplayView::idle || status.view == DisplayView::ready ||
                                              status.view == DisplayView::findCarriage)) {
@@ -356,8 +305,14 @@ static void updateMainScreen(const DisplayStatus &status, bool bedChanged) {
   setText(s_hint, text.hint);
   setTextColor(s_hint, hintColor);
 
-  const bool canTest = status.view == DisplayView::idle || status.view == DisplayView::finished;
+  const bool canTest = isMachineIdle(status.view);
   setVisible(s_testButton, canTest);
+  setVisible(s_patternsButton, canTest);
+  setVisible(s_stopButton, isStoppable(status));
+  if (s_stopDialog != nullptr && !isStoppable(status)) {
+    closeDialog(s_stopDialog);
+    s_stopDialog = nullptr;
+  }
   setVisible(s_version, canTest);
   updateRow(status);
   updateBed(status, !canTest && status.numNeedles > 0U, bedChanged);
@@ -368,19 +323,19 @@ static void updateMainScreen(const DisplayStatus &status, bool bedChanged) {
 static void createTestScreen() {
   s_testScreen = createScreen();
   createLabel(s_testScreen, FONT_LARGE, MARGIN, 36, "Hardware test");
-  createButton(s_testScreen, 1420, 20, 216, 88, "Beep", DisplayAction::beep);
-  createButton(s_testScreen, 1656, 20, 216, 88, "Exit", DisplayAction::quitTest);
+  createCommandButton(s_testScreen, 1420, 20, 216, 88, "Beep", DisplayAction::beep);
+  createCommandButton(s_testScreen, 1656, 20, 216, 88, "Exit", DisplayAction::quitTest);
 
   constexpr int32_t PITCH = 115;
   for (uint8_t i = 0U; i < NUM_SOLENOIDS; i++) {
     char text[4];
     snprintf(text, sizeof(text), "%u", i);
     s_solenoids[i] =
-        createButton(s_testScreen, MARGIN + i * PITCH, 132, PITCH - 16, 88, text, DisplayAction::toggleSolenoid, i);
+        createCommandButton(s_testScreen, MARGIN + i * PITCH, 132, PITCH - 16, 88, text, DisplayAction::toggleSolenoid, i);
   }
-  createButton(s_testScreen, MARGIN, 244, 216, 88, "All on", DisplayAction::allSolenoids, 1U);
-  createButton(s_testScreen, MARGIN + 236, 244, 216, 88, "All off", DisplayAction::allSolenoids, 0U);
-  createButton(s_testScreen, MARGIN + 472, 244, 216, 88, "Alternate", DisplayAction::alternate);
+  createCommandButton(s_testScreen, MARGIN, 244, 216, 88, "All on", DisplayAction::allSolenoids, 1U);
+  createCommandButton(s_testScreen, MARGIN + 236, 244, 216, 88, "All off", DisplayAction::allSolenoids, 0U);
+  createCommandButton(s_testScreen, MARGIN + 472, 244, 216, 88, "Alternate", DisplayAction::alternate);
 
   static const char *const SIGNAL_NAMES[NUM_SIGNALS] = {"KH910 K", "KH910 L", "Encoder A", "Encoder B", "Belt phase"};
   for (int32_t i = 0; i < NUM_SIGNALS; i++) {
@@ -464,12 +419,28 @@ lv_area_t uiRotate(lv_display_t *display, const lv_area_t *area, const uint8_t *
   return panelArea;
 }
 
+static void showScreen() {
+  lv_obj_t *screen = s_mainScreen;
+  if (s_status.view == DisplayView::test) {
+    screen = s_testScreen;
+  } else if (isMachineIdle(s_status.view) && patternsScreen() != nullptr) {
+    // They stay open in the background while the PC is using the machine
+    screen = patternsScreen();
+  }
+  if (lv_screen_active() != screen) {
+    lv_screen_load(screen);
+  }
+}
+
 /*!
  * \brief Create all screens.
  * \param sendCommand Function that is called when a button is touched.
+ * \param startKnitting Function that is called to knit a stored pattern.
+ * \param store Patterns of the user.
  */
-void uiCreate(SendCommand sendCommand) {
+void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store) {
   s_sendCommand = sendCommand;
+  patternsCreate(store, startKnitting, showScreen);
   createMainScreen();
   createTestScreen();
   updateMainScreen(s_status, true);
@@ -484,16 +455,12 @@ void uiUpdate(const DisplayStatus &status) {
       status.numNeedles != s_status.numNeedles || memcmp(status.needles, s_status.needles, sizeof(status.needles)) != 0;
   s_status = status;
 
-  const bool test = status.view == DisplayView::test;
-  if (test) {
+  if (status.view == DisplayView::test) {
     updateTestScreen(status);
   } else {
     updateMainScreen(status, bedChanged);
   }
-  lv_obj_t *screen = test ? s_testScreen : s_mainScreen;
-  if (lv_screen_active() != screen) {
-    lv_screen_load(screen);
-  }
+  showScreen();
 }
 
 #endif // ARDUINO_AYAB_ESP32P4

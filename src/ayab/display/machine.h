@@ -28,6 +28,7 @@
 #include "../com.h"
 #include "../encoders.h"
 #include "../fsm.h"
+#include "../patterns/job.h"
 
 // Everything in this file must be called from the main loop only.
 
@@ -58,6 +59,7 @@ struct MachineSample {
   uint8_t color;
   uint8_t line[MAX_LINE_BUFFER_LEN]; // needles of the current line, bit = 0: selected
   Err_t error;                       // reason why the last request of the PC was refused
+  PatternProgress pattern;           // job without the PC
   HardwareSample hardware;
 };
 
@@ -67,7 +69,8 @@ enum class DisplayAction : uint8_t {
   toggleSolenoid, // value = number of the solenoid
   allSolenoids,   // value = 1: on, 0: off
   alternate,
-  beep
+  beep,
+  stopPattern // job without the PC
 };
 
 struct DisplayCommand {
@@ -76,7 +79,6 @@ struct DisplayCommand {
 };
 
 MachineSample sampleMachine();
-bool isJobFinished(OpState_t state, bool lastLine);
 void execute(const DisplayCommand &command);
 
 #endif // ARDUINO_AYAB_ESP32P4

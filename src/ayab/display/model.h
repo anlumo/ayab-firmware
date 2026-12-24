@@ -53,6 +53,8 @@ struct DisplayStatus {
 
   // Job
   uint32_t row;       // current row, starts with 1, 0 = none yet
+  bool patternJob;    // a stored pattern, without the PC
+  uint32_t totalRows; // 0 = unknown, the PC does not send it
   bool severalColors; // the PC sends one line per color
   uint8_t color;
   uint8_t numNeedles; // 0 = unknown machine
@@ -79,6 +81,7 @@ private:
   OpState_t m_lastState = OpState::wait_for_machine;
   uint8_t m_lastLineNumber = 0U;
   uint32_t m_lines = 0U; // lines requested in this job
+  uint32_t m_startRow = 0U;
   bool m_waiting = false;
   uint32_t m_waitingSince = 0U;
 };

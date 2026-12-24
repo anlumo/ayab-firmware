@@ -24,12 +24,15 @@
 
 #include "display.h"
 
+#include <LittleFS.h>
 #include <esp_heap_caps.h>
 
 #include "machine.h"
 #include "model.h"
 #include "panel.h"
 #include "ui.h"
+#include "../patterns/job.h"
+#include "../patterns/store.h"
 
 // The main loop and the encoder task run on core 1. The display has core 0 for
 // itself, so that it never delays the selection of the needles. The two sides
@@ -42,6 +45,8 @@ constexpr uint32_t DISPLAY_TASK_STACK_SIZE = 16384U;
 constexpr uint32_t SAMPLE_PERIOD = 20U; // ms
 constexpr UBaseType_t MAX_COMMANDS = 8U;
 
+constexpr char PATTERN_DIRECTORY[] = "/littlefs";
+
 // LVGL renders this many lines at once
 constexpr size_t BUFFER_LINES = 24U;
 constexpr size_t BUFFER_SIZE = UI_WIDTH * BUFFER_LINES * sizeof(uint16_t);
@@ -49,6 +54,7 @@ constexpr size_t BUFFER_ALIGNMENT = 128U; // cache line of the external memory
 
 static QueueHandle_t s_samples = nullptr;  // only the newest one
 static QueueHandle_t s_commands = nullptr; // from the touch screen
+static QueueHandle_t s_requests = nullptr; // pointers, the receiver deletes the object
 static uint8_t *s_rotated = nullptr;
 
 static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
@@ -69,6 +75,23 @@ static uint8_t *allocateBuffer() {
       heap_caps_aligned_alloc(BUFFER_ALIGNMENT, BUFFER_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
 }
 
+static void startKnitting(const KnitRequest &request) {
+  // The main loop gets its own copy, because the pattern can be edited later
+  auto *copy = new KnitRequest(request);
+  if (xQueueSend(s_requests, &copy, 0) != pdTRUE) {
+    delete copy;
+  }
+}
+
+static PatternStore *openStore() {
+  // Uses the partition that is called `spiffs` in the partition table. It is
+  // formatted at the first start.
+  LittleFS.begin(true, PATTERN_DIRECTORY, 10, "spiffs");
+  static PatternStore store(PATTERN_DIRECTORY);
+  store.load();
+  return &store;
+}
+
 static bool initGraphics() {
   uint8_t *buffer = allocateBuffer();
   s_rotated = allocateBuffer();
@@ -84,7 +107,7 @@ static bool initGraphics() {
   lv_indev_t *touch = lv_indev_create();
   lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(touch, readTouch);
-  uiCreate([](const DisplayCommand &command) { xQueueSend(s_commands, &command, 0); });
+  uiCreate([](const DisplayCommand &command) { xQueueSend(s_commands, &command, 0); }, startKnitting, openStore());
   return true;
 }
 
@@ -111,7 +134,8 @@ static void runDisplay(void *) {
 void displayStart() {
   s_samples = xQueueCreate(1, sizeof(MachineSample));
   s_commands = xQueueCreate(MAX_COMMANDS, sizeof(DisplayCommand));
-  if (s_samples != nullptr && s_commands != nullptr) {
+  s_requests = xQueueCreate(1, sizeof(KnitRequest *));
+  if (s_samples != nullptr && s_commands != nullptr && s_requests != nullptr) {
     xTaskCreatePinnedToCore(runDisplay, "display", DISPLAY_TASK_STACK_SIZE, nullptr, DISPLAY_TASK_PRIORITY, nullptr,
                             DISPLAY_CORE);
   }
@@ -122,12 +146,16 @@ void displayStart() {
  */
 void displayUpdate() {
   static uint32_t lastTime = 0U;
-  if (s_samples == nullptr || s_commands == nullptr) {
+  if (s_samples == nullptr || s_commands == nullptr || s_requests == nullptr) {
     return;
   }
   DisplayCommand command;
   while (xQueueReceive(s_commands, &command, 0) == pdTRUE) {
     execute(command);
+  }
+  KnitRequest *request;
+  if (xQueueReceive(s_requests, &request, 0) == pdTRUE) {
+    startPatternJob(std::unique_ptr<const KnitRequest>(request));
   }
   const uint32_t now = millis();
   if (now - lastTime >= SAMPLE_PERIOD) {

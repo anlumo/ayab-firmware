@@ -25,6 +25,7 @@
 #include "machine.h"
 
 #include "../knitter.h"
+#include "../patterns/job.h"
 #include "../solenoids.h"
 #include "../tester.h"
 
@@ -50,6 +51,7 @@ MachineSample sampleMachine() {
   sample.lineRequested = job.lineRequested;
   sample.lastLine = job.lastLine;
   sample.color = GlobalCom::getLineColor();
+  sample.pattern = getPatternProgress();
   if (job.line != nullptr) {
     memcpy(sample.line, job.line, sizeof(sample.line));
   } else {
@@ -70,16 +72,6 @@ MachineSample sampleMachine() {
   return sample;
 }
 
-/*!
- * \brief Is a job complete, and no new one started?
- *
- * After the last line, the firmware goes back to `init`, and from there to
- * `ready` as soon as the carriage passes a turn mark.
- */
-bool isJobFinished(OpState_t state, bool lastLine) {
-  return lastLine && (state == OpState::init || state == OpState::ready);
-}
-
 static void setAllSolenoids(uint16_t state) {
   const uint8_t message[] = {static_cast<uint8_t>(AYAB_API::setAllCmd), highByte(state), lowByte(state)};
   GlobalTester::setAllCmd(message, sizeof(message));
@@ -93,9 +85,13 @@ static void setAllSolenoids(uint16_t state) {
 void execute(const DisplayCommand &command) {
   const OpState_t state = GlobalFsm::getState();
   if (command.action == DisplayAction::startTest) {
-    if (state == OpState::wait_for_machine || isJobFinished(state, GlobalKnitter::getJob().lastLine)) {
+    if (isMachineFree()) {
       GlobalTester::startTest(GlobalKnitter::getMachineType());
     }
+    return;
+  }
+  if (command.action == DisplayAction::stopPattern) {
+    stopPatternJob();
     return;
   }
   if (state != OpState::test) {

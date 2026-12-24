@@ -26,6 +26,7 @@
 #ifdef ARDUINO_AYAB_ESP32P4
 
 #include "model.h"
+#include "ui_patterns.h"
 
 #include <lvgl.h>
 
@@ -42,7 +43,7 @@ using SendCommand = void (*)(const DisplayCommand &command);
 
 // An LVGL display has to exist before. Both must be called from the task that
 // runs `lv_timer_handler()`.
-void uiCreate(SendCommand sendCommand);
+void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store);
 void uiUpdate(const DisplayStatus &status);
 
 lv_area_t uiRotate(lv_display_t *display, const lv_area_t *area, const uint8_t *pixels, uint8_t *rotated);

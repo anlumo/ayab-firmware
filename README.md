@@ -55,11 +55,30 @@ The first build downloads several gigabytes of tools.
 
 #### Display
 
-A Waveshare 8.8-DSI-TOUCH-A display is optional. Connect it to the DSI socket and the 5V supply of the module. It shows what to do next, the current row, the selected needles and the position of the carriage. The hardware test can be used with the touch screen when the computer is not knitting.
+A Waveshare 8.8-DSI-TOUCH-A display is optional. Connect it to the DSI socket and the 5V supply of the module. It shows what to do next, the current row, the selected needles and the position of the carriage. The hardware test and the stored patterns can be used with the touch screen when the computer is not knitting.
 
 ![Screens of the display](doc/display.png)
 
 If the picture is upside down, change `UI_ROTATION` in `src/ayab/display/ui.h`.
+
+##### Stored patterns
+
+The board can also knit patterns without the computer. Tap *Patterns* on the display.
+
+![Screens for stored patterns](doc/patterns.png)
+
+- There are ready-made patterns for two colors, tuck and slip. They cannot be changed, but *Edit* and *Save* create a copy.
+- Own patterns can have up to 200 stitches and 1000 rows. The dark stitches in the editor are repeats, so that you can see how the edges fit together. The first row is at the bottom.
+- A warning is shown for long floats, and for needles that tuck or slip in too many rows.
+- The preview beside the settings shows what is going to be selected on the needle bed. *Image: purl side* is the same as the normal setting of the AYAB app, *Image: knit side* mirrors the pattern.
+- After *Stop*, the pattern can be continued with the same row. If the power fails, enter the row at *Start at row*.
+- While a stored pattern is being knitted, the board refuses requests from the computer.
+
+Only one needle selection per row is possible, so there is no color separation for knitting with a ribber.
+
+The patterns are saved in the flash memory, as images in the PBM format.
+
+##### Tests
 
 The screens can be tested without the hardware. This saves an image of each one in the current directory:
 

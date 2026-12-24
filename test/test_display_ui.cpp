@@ -28,6 +28,11 @@
 #include <vector>
 
 #include <display/ui.h>
+#include <patterns/editor.h>
+#include <patterns/library.h>
+
+#include <sys/stat.h>
+#include <unistd.h>
 
 // The same way as on the board: LVGL renders parts of the landscape layout, they
 // are rotated and copied to the frame buffer of the portrait panel.
@@ -35,6 +40,9 @@ constexpr int32_t PANEL_WIDTH = UI_HEIGHT;
 constexpr int32_t PANEL_HEIGHT = UI_WIDTH;
 static std::vector<uint16_t> panel(PANEL_WIDTH *PANEL_HEIGHT);
 static std::vector<DisplayCommand> commands;
+static std::vector<KnitRequest> requests;
+static PatternStore *store;
+static std::string directory;
 static uint32_t now = 0U;
 static lv_point_t touchPoint;
 static bool touched = false;
@@ -172,7 +180,7 @@ TEST(DisplayUiTest, test_buttons) {
   DisplayStatus status = {};
   uiUpdate(status);
   run(100U);
-  expectCommand(220, 380, DisplayAction::startTest, 0U);
+  expectCommand(612, 380, DisplayAction::startTest, 0U);
 
   status.view = DisplayView::test;
   uiUpdate(status);
@@ -199,6 +207,575 @@ TEST(DisplayUiTest, test_no_buttons_while_knitting) {
   EXPECT_TRUE(commands.empty());
 }
 
+// Stored patterns. The tests use the screens like a user: they look for a text and tap on it.
+
+static void collect(lv_obj_t *obj, const std::string &text, std::vector<lv_obj_t *> *found) {
+  if (lv_obj_is_hidden(obj)) {
+    return;
+  }
+  if (lv_obj_check_type(obj, &lv_label_class) && text == lv_label_get_text(obj)) {
+    found->push_back(obj);
+  }
+  for (uint32_t i = 0U; i < lv_obj_get_child_count(obj); i++) {
+    collect(lv_obj_get_child(obj, static_cast<int32_t>(i)), text, found);
+  }
+}
+
+static std::vector<lv_obj_t *> findAll(const std::string &text) {
+  std::vector<lv_obj_t *> found;
+  run(50U);
+  collect(lv_screen_active(), text, &found);
+  return found;
+}
+
+static bool isShown(const std::string &text) { return !findAll(text).empty(); }
+
+static lv_point_t center(lv_obj_t *obj) {
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  return {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+}
+
+static void tap(const std::string &text) {
+  const std::vector<lv_obj_t *> found = findAll(text);
+  ASSERT_FALSE(found.empty()) << "no text " << text;
+  // The newest one, in case that there is a dialog in front of the screen
+  lv_obj_scroll_to_view_recursive(found.back(), LV_ANIM_OFF);
+  run(50U);
+  const lv_point_t point = center(found.back());
+  ASSERT_TRUE(point.x >= 0 && point.x < UI_WIDTH && point.y >= 0 && point.y < UI_HEIGHT) << text;
+  click(point.x, point.y);
+}
+
+/// Tap + or - below a caption
+static void step(const std::string &caption, const std::string &sign, int count = 1) {
+  const std::vector<lv_obj_t *> captions = findAll(caption);
+  ASSERT_EQ(captions.size(), 1U) << caption;
+  lv_area_t area;
+  lv_obj_get_coords(captions[0], &area);
+  lv_obj_t *nearest = nullptr;
+  int32_t nearestDistance = 0;
+  for (lv_obj_t *button : findAll(sign)) {
+    const lv_point_t point = center(button);
+    const int32_t distance = LV_ABS(point.x - area.x1) + 4 * LV_ABS(point.y - area.y2);
+    if (point.x >= area.x1 && point.y > area.y1 && (nearest == nullptr || distance < nearestDistance)) {
+      nearest = button;
+      nearestDistance = distance;
+    }
+  }
+  ASSERT_NE(nearest, nullptr) << caption;
+  const lv_point_t point = center(nearest);
+  for (int i = 0; i < count; i++) {
+    click(point.x, point.y);
+  }
+}
+
+static void drag(lv_point_t from, lv_point_t to) {
+  constexpr int32_t STEPS = 4;
+  touched = true;
+  for (int32_t i = 0; i <= STEPS; i++) {
+    const int32_t x = from.x + (to.x - from.x) * i / STEPS;
+    const int32_t y = from.y + (to.y - from.y) * i / STEPS;
+    touchPoint = {panelX(x, y), panelY(x, y)};
+    run(50U);
+  }
+  touched = false;
+  run(100U);
+}
+
+/// Center of a stitch in the editor
+static lv_point_t cell(int32_t x, int32_t y, int32_t size = EDITOR_CELL) {
+  return {EDITOR_GRID_X + x * size + size / 2, EDITOR_GRID_Y + y * size + size / 2};
+}
+
+static Pattern libraryPattern(const std::string &name) {
+  for (size_t i = 0U; i < LIBRARY_SIZE; i++) {
+    if (name == LIBRARY[i].name) {
+      return loadLibraryPattern(i);
+    }
+  }
+  ADD_FAILURE() << name;
+  return Pattern();
+}
+
+static int countStitches(const Pattern &pattern) {
+  int count = 0;
+  for (uint16_t y = 0U; y < pattern.height(); y++) {
+    for (uint16_t x = 0U; x < pattern.width(); x++) {
+      count += pattern.get(x, y) ? 1 : 0;
+    }
+  }
+  return count;
+}
+
+class PatternUiTest : public ::testing::Test {
+protected:
+  void SetUp() override {
+    commands.clear();
+    requests.clear();
+    ASSERT_TRUE(store->patterns().empty());
+    showIdle();
+  }
+
+  void TearDown() override {
+    patternsClose();
+    while (!store->patterns().empty()) {
+      ASSERT_TRUE(store->remove(store->patterns()[0].id));
+    }
+  }
+
+  static void showIdle() {
+    uiUpdate(DisplayStatus());
+    run(100U);
+  }
+
+  static DisplayStatus patternJob(DisplayView view, uint32_t row) {
+    DisplayStatus status = job(view, row);
+    status.patternJob = true;
+    status.totalRows = 120U;
+    return status;
+  }
+
+  static void openEditor(const std::string &name) {
+    tap("Patterns");
+    tap(name);
+    tap("Edit");
+  }
+
+  // An empty pattern in the editor, 24 x 24
+  static void openNew() {
+    tap("Patterns");
+    tap("New");
+    tap("OK");
+  }
+
+  // Save it, the first time with the name that is proposed
+  static const Pattern &saved() {
+    tap("Save");
+    if (isShown("OK")) {
+      tap("OK");
+    }
+    static const Pattern NOTHING;
+    EXPECT_FALSE(store->patterns().empty());
+    return store->patterns().empty() ? NOTHING : store->patterns().back().pattern;
+  }
+};
+
+TEST_F(PatternUiTest, test_library) {
+  tap("Patterns");
+  EXPECT_TRUE(isShown("Hearts"));
+  tap("Tuck");
+  EXPECT_TRUE(isShown("Honeycomb"));
+  EXPECT_FALSE(isShown("Hearts"));
+  tap("Slip");
+  EXPECT_TRUE(isShown("Blisters"));
+  tap("My patterns");
+  EXPECT_FALSE(isShown("Blisters"));
+  tap("Back");
+  EXPECT_TRUE(isShown("Hardware test"));
+}
+
+TEST_F(PatternUiTest, test_knit_a_ready_made_pattern) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("Knit");
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_TRUE(requests[0].pattern == libraryPattern("Hearts"));
+  EXPECT_EQ(checkSettings(requests[0].settings), ErrorCode::success);
+  EXPECT_TRUE(requests[0].settings.repeatAcross);
+  EXPECT_EQ(requests[0].settings.startRow, 0U);
+  EXPECT_EQ(requests[0].settings.rows % 12U, 0U); // whole repeats
+  EXPECT_STREQ(patternsJobName(), "Hearts");
+  showIdle();
+  EXPECT_TRUE(isShown("Hardware test")); // the main screen
+}
+
+TEST_F(PatternUiTest, test_settings_are_used_and_kept) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("Knit");
+  showIdle();
+  const JobSettings before = requests.at(0).settings;
+
+  tap("Patterns");
+  tap("Check");
+  step("From needle", "+", 2);
+  step("To needle", "-", 3);
+  step("Rows", "+", 1);
+  step("Start at row", "+", 4);
+  tap("Repeat across");
+  tap("Image: purl side");
+  tap("Knit");
+  showIdle();
+  const JobSettings after = requests.at(1).settings;
+  EXPECT_EQ(after.machine, before.machine);
+  EXPECT_EQ(after.firstNeedle, before.firstNeedle + 2U);
+  EXPECT_EQ(after.lastNeedle, before.lastNeedle - 3U);
+  EXPECT_EQ(after.rows % 4U, 1U);
+  EXPECT_EQ(after.startRow, 4U);
+  EXPECT_FALSE(after.repeatAcross);
+  EXPECT_TRUE(after.mirrored);
+
+  // The rows belong to the piece, everything else to the machine
+  tap("Patterns");
+  tap("Check");
+  tap("Knit");
+  const JobSettings next = requests.at(2).settings;
+  EXPECT_EQ(next.firstNeedle, after.firstNeedle);
+  EXPECT_TRUE(next.mirrored);
+  EXPECT_EQ(next.startRow, 0U);
+  EXPECT_EQ(next.rows % 4U, 0U);
+  JobSettings loaded = {};
+  EXPECT_TRUE(PatternStore(directory).loadSettings(&loaded));
+  EXPECT_EQ(loaded.firstNeedle, after.firstNeedle);
+  EXPECT_FALSE(loaded.repeatAcross);
+
+  showIdle();
+  tap("Patterns");
+  tap("Check");
+  tap("Once in the center");
+  tap("Image: knit side");
+  tap("Knit");
+}
+
+TEST_F(PatternUiTest, test_all_machines) {
+  tap("Patterns");
+  tap("Hearts");
+  for (const char *machine : {"KH910/950", "KH900/930/940/965", "KH270", "KH910/950"}) {
+    ASSERT_TRUE(isShown(machine));
+    tap("Knit");
+    showIdle();
+    EXPECT_EQ(checkSettings(requests.back().settings), ErrorCode::success) << machine;
+    tap("Patterns");
+    tap("Hearts");
+    if (requests.size() < 4U) {
+      tap(machine);
+    }
+  }
+  EXPECT_EQ(requests.at(0).settings.machine, Machine_t::Kh910);
+  EXPECT_EQ(requests.at(1).settings.machine, Machine_t::Kh930);
+  EXPECT_EQ(requests.at(2).settings.machine, Machine_t::Kh270);
+  // The needles are the same ones, counted from the center
+  EXPECT_EQ(100U - requests.at(1).settings.firstNeedle, 56U - requests.at(2).settings.firstNeedle);
+  EXPECT_EQ(requests.at(3).settings.firstNeedle, requests.at(0).settings.firstNeedle);
+  EXPECT_EQ(requests.at(3).settings.lastNeedle, requests.at(0).settings.lastNeedle);
+}
+
+TEST_F(PatternUiTest, test_machine_with_fewer_needles) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("KH910/950");
+  step("From needle", "-", 20);
+  tap("KH900/930/940/965");
+  tap("Knit");
+  EXPECT_EQ(requests.at(0).settings.firstNeedle, 0U);
+  EXPECT_EQ(checkSettings(requests.at(0).settings), ErrorCode::success);
+  showIdle();
+  tap("Patterns");
+  tap("Hearts");
+  tap("KH270");
+  step("From needle", "+", 6);
+  tap("Knit");
+}
+
+TEST_F(PatternUiTest, test_holding_a_button_is_faster) {
+  tap("Patterns");
+  tap("Hearts"); // 108 rows
+  const std::vector<lv_obj_t *> plus = findAll("+");
+  const lv_point_t rows = center(plus.at(2));
+  drag(rows, rows);
+  tap("Knit");
+  const uint32_t before = requests.at(0).settings.rows;
+  showIdle();
+  tap("Patterns");
+  tap("Hearts");
+  touchPoint = {panelX(rows.x, rows.y), panelY(rows.x, rows.y)};
+  touched = true;
+  run(3000U);
+  touched = false;
+  run(100U);
+  tap("Knit");
+  EXPECT_GT(requests.at(1).settings.rows, before + 100U);
+}
+
+TEST_F(PatternUiTest, test_edit_a_ready_made_pattern) {
+  openEditor("Hearts");
+  click(cell(0, 0).x, cell(0, 0).y);
+  tap("Save");
+  EXPECT_TRUE(store->patterns().empty()); // asks for the name first
+  tap("OK");
+  ASSERT_EQ(store->patterns().size(), 1U);
+  EXPECT_EQ(store->patterns()[0].name, "Hearts 2");
+  EXPECT_NE(countStitches(store->patterns()[0].pattern), countStitches(libraryPattern("Hearts")));
+  tap("Back");
+  EXPECT_TRUE(isShown("Hearts 2"));
+  tap("Back"); // to the own patterns, not to the ready-made ones
+  EXPECT_FALSE(isShown("Hearts"));
+  tap("Hearts 2");
+  tap("Knit");
+  EXPECT_TRUE(requests.at(0).pattern == store->patterns()[0].pattern);
+  showIdle();
+  tap("Patterns"); // opens the own patterns, if there are any
+  EXPECT_TRUE(isShown("Hearts 2"));
+  EXPECT_FALSE(isShown("Hearts"));
+}
+
+TEST_F(PatternUiTest, test_name) {
+  openEditor("Hearts");
+  tap("Save");
+  click(200, 150); // a letter of the keyboard
+  tap("OK");
+  ASSERT_EQ(store->patterns().size(), 1U);
+  EXPECT_EQ(store->patterns()[0].name.size(), std::string("Hearts 2").size() + 1U);
+  tap("Save as");
+  tap("Cancel");
+  EXPECT_EQ(store->patterns().size(), 1U);
+  tap("Save as");
+  tap("OK");
+  EXPECT_EQ(store->patterns().size(), 2U);
+}
+
+TEST_F(PatternUiTest, test_draw) {
+  openNew();
+  EXPECT_TRUE(saved() == Pattern(24U, 24U));
+  // The first rows are visible: the grid shows 10 of 24
+  click(cell(2, 9).x, cell(2, 9).y);
+  Pattern expected(24U, 24U);
+  expected.set(2U, 23U, true);
+  EXPECT_TRUE(saved() == expected);
+  drag(cell(5, 8), cell(9, 8));
+  for (uint16_t x = 5U; x <= 9U; x++) {
+    expected.set(x, 22U, true);
+  }
+  EXPECT_TRUE(saved() == expected);
+  tap("Undo");
+  tap("Undo");
+  EXPECT_TRUE(saved() == Pattern(24U, 24U));
+  tap("Redo");
+  tap("Redo");
+  EXPECT_TRUE(saved() == expected);
+  EXPECT_EQ(store->patterns().size(), 1U);
+}
+
+TEST_F(PatternUiTest, test_repeats_beside_the_pattern_cannot_be_changed) {
+  openEditor("Check"); // 4 x 4
+  click(cell(4, 0).x, cell(4, 0).y);
+  click(cell(0, 4).x, cell(0, 4).y);
+  EXPECT_TRUE(saved() == libraryPattern("Check"));
+}
+
+TEST_F(PatternUiTest, test_change_the_whole_pattern) {
+  openEditor("Fir trees");
+  const Pattern original = libraryPattern("Fir trees");
+  tap("Mirror");
+  EXPECT_TRUE(saved() == mirrored(original));
+  tap("Undo");
+  tap("Flip");
+  EXPECT_TRUE(saved() == flipped(original));
+  tap("Undo");
+  tap("Invert");
+  EXPECT_TRUE(saved() == inverted(original));
+  tap("Undo");
+  tap("Clear");
+  EXPECT_TRUE(saved() == Pattern(12U, 12U));
+  tap("Undo");
+  tap("Move");
+  drag(cell(2, 2), cell(5, 1));
+  EXPECT_TRUE(saved() == shifted(original, 3, -1));
+  tap("Undo");
+  EXPECT_TRUE(saved() == original);
+  tap("Move"); // off again
+  click(cell(0, 0).x, cell(0, 0).y);
+  EXPECT_EQ(LV_ABS(countStitches(saved()) - countStitches(original)), 1);
+}
+
+TEST_F(PatternUiTest, test_size) {
+  openEditor("Check");
+  tap("Size");
+  step("Stitches", "+", 2);
+  step("Rows", "-");
+  tap("OK");
+  EXPECT_TRUE(saved() == resized(libraryPattern("Check"), 6U, 3U, Fill::repeat));
+  tap("Undo");
+  tap("Size");
+  step("Stitches", "+", 2);
+  tap("Repeated");
+  tap("OK");
+  EXPECT_TRUE(saved() == resized(libraryPattern("Check"), 6U, 4U, Fill::empty));
+  tap("Size");
+  tap("Cancel");
+  EXPECT_EQ(store->patterns()[0].pattern.width(), 6U);
+}
+
+TEST_F(PatternUiTest, test_zoom) {
+  openNew();
+  tap("Zoom");
+  click(cell(23, 19, EDITOR_CELL / 2).x, cell(23, 19, EDITOR_CELL / 2).y);
+  Pattern expected(24U, 24U);
+  expected.set(23U, 23U, true);
+  EXPECT_TRUE(saved() == expected);
+}
+
+TEST_F(PatternUiTest, test_scroll_with_the_overview) {
+  store->save({0U, "Large", Technique::twoColors, Pattern(60U, 90U)});
+  tap("Patterns");
+  tap("Large");
+  tap("Edit");
+  for (int i = 0; i < 5; i++) {
+    click(EDITOR_OVERVIEW_X + 59 * 3, 3); // it moves with the visible part
+  }
+  click(cell(0, 0).x, cell(0, 0).y);
+  Pattern expected(60U, 90U);
+  expected.set(30U, 0U, true);
+  EXPECT_TRUE(saved() == expected);
+}
+
+TEST_F(PatternUiTest, test_unsaved_changes) {
+  openEditor("Hearts");
+  tap("Back"); // nothing to lose
+  tap("Edit");
+  tap("Invert");
+  tap("Back");
+  tap("Keep editing");
+  tap("Back");
+  tap("Discard");
+  EXPECT_TRUE(store->patterns().empty());
+  tap("Knit");
+  EXPECT_TRUE(requests.at(0).pattern == libraryPattern("Hearts"));
+}
+
+TEST_F(PatternUiTest, test_new_pattern_without_saving) {
+  openNew();
+  tap("Back");
+  EXPECT_TRUE(isShown("My patterns")); // the list
+  EXPECT_TRUE(store->patterns().empty());
+}
+
+TEST_F(PatternUiTest, test_delete_and_rename) {
+  tap("Patterns");
+  tap("Hearts");
+  EXPECT_FALSE(isShown("Delete"));
+  EXPECT_FALSE(isShown("Rename"));
+  tap("Back");
+  store->save({0U, "Mine", Technique::twoColors, Pattern(6U, 6U)});
+  tap("My patterns");
+  tap("Mine");
+  tap("Rename");
+  click(200, 150);
+  tap("OK");
+  EXPECT_NE(store->patterns().at(0).name, "Mine");
+  EXPECT_TRUE(isShown(store->patterns().at(0).name));
+  tap("Delete");
+  tap("Cancel");
+  EXPECT_EQ(store->patterns().size(), 1U);
+  tap("Delete");
+  tap("Delete");
+  EXPECT_TRUE(store->patterns().empty());
+  EXPECT_TRUE(isShown("New"));
+}
+
+TEST_F(PatternUiTest, test_technique) {
+  store->save({0U, "Mine", Technique::twoColors, Pattern(6U, 6U)});
+  tap("Patterns");
+  tap("Mine");
+  tap("Two colors");
+  EXPECT_EQ(store->patterns()[0].technique, Technique::tuck);
+  tap("Tuck");
+  EXPECT_EQ(store->patterns()[0].technique, Technique::slip);
+  tap("Slip");
+  EXPECT_EQ(store->patterns()[0].technique, Technique::twoColors);
+}
+
+TEST_F(PatternUiTest, test_the_pc_interrupts_the_editor) {
+  openNew();
+  click(cell(0, 0).x, cell(0, 0).y);
+  tap("Size"); // even with a dialog
+  uiUpdate(job(DisplayView::knitting, 42U));
+  EXPECT_TRUE(isShown("Knitting"));
+  EXPECT_FALSE(isShown("Stop")); // the PC is in control
+  uiUpdate(job(DisplayView::finished, 42U));
+  tap("Cancel");
+  EXPECT_EQ(countStitches(saved()), 1);
+}
+
+TEST_F(PatternUiTest, test_stop_and_continue) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("Knit");
+  uiUpdate(patternJob(DisplayView::knitting, 43U));
+  EXPECT_TRUE(isShown("Hearts"));
+  EXPECT_TRUE(isShown("of 120"));
+  tap("Stop");
+  tap("Keep knitting");
+  EXPECT_TRUE(commands.empty());
+  tap("Stop");
+  uiUpdate(patternJob(DisplayView::knitting, 44U)); // the carriage is still moving
+  tap("Stop knitting");
+  ASSERT_EQ(commands.size(), 1U);
+  EXPECT_EQ(commands[0].action, DisplayAction::stopPattern);
+  showIdle();
+  tap("Knit");
+  EXPECT_TRUE(requests.at(1).pattern == requests.at(0).pattern);
+  EXPECT_EQ(requests.at(1).settings.startRow, 43U);
+}
+
+TEST_F(PatternUiTest, test_stop_dialog_closes_at_the_end) {
+  uiUpdate(patternJob(DisplayView::lastPass, 120U));
+  tap("Stop");
+  EXPECT_TRUE(isShown("Keep knitting"));
+  uiUpdate(patternJob(DisplayView::finished, 120U));
+  EXPECT_FALSE(isShown("Keep knitting"));
+  EXPECT_FALSE(isShown("Stop"));
+  EXPECT_TRUE(isShown("Patterns"));
+}
+
+TEST_F(PatternUiTest, test_saving_fails) {
+  openNew();
+  click(cell(0, 0).x, cell(0, 0).y);
+  ASSERT_EQ(chmod(directory.c_str(), 0500), 0);
+  tap("Save");
+  tap("OK");
+  ASSERT_EQ(chmod(directory.c_str(), 0700), 0);
+  EXPECT_TRUE(isShown("The pattern could not be saved."));
+  tap("OK");
+  EXPECT_EQ(countStitches(saved()), 1); // the changes are still there
+}
+
+TEST_F(PatternUiTest, test_images) {
+  tap("Patterns");
+  save("patterns");
+  tap("Star");
+  save("pattern");
+  tap("Edit");
+  save("editor");
+  tap("Size");
+  save("editor_size");
+  tap("Cancel");
+  tap("Save");
+  save("editor_name");
+  tap("OK");
+  tap("Zoom");
+  save("editor_zoom");
+  tap("Back");
+  tap("Back");
+  save("my_patterns");
+  tap("Tuck");
+  tap("Honeycomb");
+  save("pattern_tuck");
+  tap("Knit");
+  uiUpdate(patternJob(DisplayView::findCarriage, 0U));
+  save("job_find_carriage");
+  uiUpdate(patternJob(DisplayView::knitting, 43U));
+  save("job_knitting");
+  tap("Stop");
+  save("job_stop");
+  tap("Keep knitting");
+  showIdle();
+  openNew();
+  click(cell(3, 3).x, cell(3, 3).y);
+  save("editor_new");
+}
+
 int main(int argc, char *argv[]) {
   ::testing::InitGoogleTest(&argc, argv);
   lv_init();
@@ -214,6 +791,15 @@ int main(int argc, char *argv[]) {
     data->point = touchPoint;
     data->state = touched ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
   });
-  uiCreate([](const DisplayCommand &command) { commands.push_back(command); });
-  return RUN_ALL_TESTS();
+
+  char name[] = "/tmp/ayab_ui_XXXXXX";
+  directory = mkdtemp(name);
+  PatternStore patternStore(directory);
+  store = &patternStore;
+  uiCreate([](const DisplayCommand &command) { commands.push_back(command); },
+           [](const KnitRequest &request) { requests.push_back(request); }, store);
+  const int result = RUN_ALL_TESTS();
+  std::remove((directory + "/settings.txt").c_str());
+  rmdir(directory.c_str());
+  return result;
 }

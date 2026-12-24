@@ -24,6 +24,8 @@
 
 #include "model.h"
 
+#include "../knitter.h"
+
 /*!
  * \brief Work out the new status.
  * \param sample Snapshot of the firmware state.
@@ -31,7 +33,8 @@
  */
 const DisplayStatus &DisplayModel::update(const MachineSample &sample, uint32_t now) {
   m_status.machine = sample.machine;
-  m_status.error = sample.error;
+  // During a pattern job, it can only be a request of the PC that was refused
+  m_status.error = sample.pattern.active ? ErrorCode::success : sample.error;
   m_status.hardware = sample.hardware;
   m_status.carriage = sample.carriage;
   m_status.direction = sample.direction;
@@ -78,8 +81,21 @@ void DisplayModel::countRows(const MachineSample &sample) {
     m_status.severalColors = false;
   }
 
-  // The last line is an empty one that the PC adds to the pattern
+  // The last line is an empty one that is added to the pattern
   m_status.row = sample.lastLine && m_lines > 0U ? m_lines - 1U : m_lines;
+
+  if (sample.pattern.active) {
+    m_status.patternJob = true;
+    m_status.totalRows = sample.pattern.rows;
+    m_startRow = sample.pattern.startRow;
+  } else if (!isJobFinished(sample.state, sample.lastLine)) {
+    m_status.patternJob = false;
+    m_status.totalRows = 0U;
+    m_startRow = 0U;
+  }
+  if (m_lines > 0U) {
+    m_status.row += m_startRow;
+  }
 }
 
 DisplayView DisplayModel::selectView(const MachineSample &sample, uint32_t now) {

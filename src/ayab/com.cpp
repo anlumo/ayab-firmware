@@ -26,6 +26,10 @@
 #include "knitter.h"
 #include "tester.h"
 
+#ifdef ARDUINO_AYAB_ESP32P4
+#include "patterns/job.h"
+#endif
+
 /*!
  * \brief Initialize serial communication.
  */
@@ -124,6 +128,13 @@ void Com::onPacketReceived(const uint8_t *buffer, size_t size) {
     return;
   }
 
+#ifdef ARDUINO_AYAB_ESP32P4
+  if (isPatternJobActive()) {
+    refuse(buffer[0]);
+    return;
+  }
+#endif
+
   switch (buffer[0]) {
   case static_cast<uint8_t>(AYAB_API::reqInit):
     h_reqInit(buffer, size);
@@ -195,6 +206,48 @@ void Com::onPacketReceived(const uint8_t *buffer, size_t size) {
   }
 }
 
+#ifdef ARDUINO_AYAB_ESP32P4
+void resetForNextJob() {
+  if (GlobalFsm::getState() == OpState::wait_for_machine) {
+    return;
+  }
+  if (GlobalFsm::getState() == OpState::test) {
+    GlobalTester::quitCmd();
+  }
+  GlobalKnitter::init();
+  GlobalFsm::init();
+}
+
+/*!
+ * \brief Answer a request while a stored pattern is being knitted.
+ * \param id The msgid of the request.
+ *
+ * The PC must not disturb the job. All other messages are ignored.
+ */
+void Com::refuse(uint8_t id) const {
+  switch (id) {
+  case static_cast<uint8_t>(AYAB_API::reqInfo):
+    h_reqInfo();
+    break;
+
+  case static_cast<uint8_t>(AYAB_API::reqInit):
+    send_cnfInit(ErrorCode::wrong_machine_state);
+    break;
+
+  case static_cast<uint8_t>(AYAB_API::reqStart):
+    send_cnfStart(ErrorCode::wrong_machine_state);
+    break;
+
+  case static_cast<uint8_t>(AYAB_API::reqTest):
+    send_cnfTest(ErrorCode::wrong_machine_state);
+    break;
+
+  default:
+    break;
+  }
+}
+#endif
+
 // Serial command handling
 
 /*!
@@ -218,18 +271,12 @@ void Com::h_reqInit(const uint8_t *buffer, size_t size) {
     return;
   }
 
-  memset(lineBuffer, 0xFF, MAX_LINE_BUFFER_LEN);
+  memset(lineBuffer, 0xFF, LINE_BUFFER_SIZE);
 
 #ifdef ARDUINO_AYAB_ESP32P4
   // Opening the serial port resets the Arduino Uno, but not this board. So the
   // last job might have left the firmware in any state.
-  if (GlobalFsm::getState() != OpState::wait_for_machine) {
-    if (GlobalFsm::getState() == OpState::test) {
-      GlobalTester::quitCmd();
-    }
-    GlobalKnitter::init();
-    GlobalFsm::init();
-  }
+  resetForNextJob();
 #endif
 
   Err_t error = GlobalKnitter::initMachine(machineType);
@@ -261,7 +308,7 @@ void Com::h_reqStart(const uint8_t *buffer, size_t size) {
   }
 
   GlobalBeeper::init(beeperEnabled);
-  memset(lineBuffer, 0xFF, MAX_LINE_BUFFER_LEN);
+  memset(lineBuffer, 0xFF, LINE_BUFFER_SIZE);
 
   // Note (August 2020): the return value of this function has changed.
   // Previously, it returned `true` for success and `false` for failure.

@@ -27,6 +27,7 @@
 #include <esp_log.h>
 
 #include "display/display.h"
+#include "patterns/job.h"
 
 void initBoard() {
   // The log messages of the system use the same serial port as the AYAB API
@@ -34,7 +35,10 @@ void initBoard() {
   displayStart();
 }
 
-void updateBoard() { displayUpdate(); }
+void updateBoard() {
+  updatePatternJob();
+  displayUpdate();
+}
 
 // The encoder handlers read analog pins, which is not allowed in an interrupt
 // on the ESP32. So the interrupt only wakes up a task that calls the handler.
