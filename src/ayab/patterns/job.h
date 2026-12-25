@@ -41,8 +41,11 @@ bool isMachineFree();
 
 struct PatternProgress {
   bool active;
-  uint32_t startRow;
-  uint32_t rows; // of the whole piece
+  bool ribber;        // two passes per row, one for each color
+  uint8_t color;      // of the current line, see `passColor()`
+  uint8_t startColor;
+  uint32_t startPass; // first pass of this job
+  uint32_t rows;      // of the whole piece
 };
 PatternProgress getPatternProgress();
 

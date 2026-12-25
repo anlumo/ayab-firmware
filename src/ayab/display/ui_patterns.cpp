@@ -39,7 +39,7 @@ static lv_obj_t *s_screen = nullptr; // `nullptr` if they are closed
 
 // The pattern that is shown and edited. The ID is 0 for a ready-made or new one.
 static StoredPattern s_current = {0U, "", Technique::twoColors, Pattern()};
-static JobSettings s_settings = {Machine_t::Kh910, 50U, 149U, true, false, 1U, 0U};
+static JobSettings s_settings = {Machine_t::Kh910, 50U, 149U, true, false, 1U, 0U, false, false};
 static std::string s_jobName;
 
 static void openList();
@@ -60,8 +60,16 @@ static std::string sizeText(const Pattern &pattern) {
   return std::to_string(pattern.width()) + " x " + std::to_string(pattern.height());
 }
 
-/// \return Empty if the pattern can be knitted without problems.
-static std::string warningText(const Pattern &pattern, Technique technique) {
+/// The ribber knits the yarn that is not needed in the front, so there are no floats
+static bool usesRibber() { return s_settings.ribber && s_current.technique == Technique::twoColors; }
+
+/// \return Empty if the current pattern can be knitted without problems.
+/// \param pattern The current pattern, with the changes of the editor.
+static std::string warningText(const Pattern &pattern) {
+  const Technique technique = s_current.technique;
+  if (usesRibber()) {
+    return "";
+  }
   const PatternCheck check = checkPattern(pattern, technique);
   if (check.ok) {
     return "";
@@ -219,6 +227,7 @@ static void openPattern(const StoredPattern &pattern) {
   const uint32_t height = pattern.pattern.height();
   s_settings.rows = s_settings.repeatAcross ? (99U + height) / height * height : height;
   s_settings.startRow = 0U;
+  s_settings.secondPass = false;
   openPage();
 }
 
@@ -328,6 +337,7 @@ static Stepper s_startRow;
 static lv_obj_t *s_machineButton;
 static lv_obj_t *s_repeatButton;
 static lv_obj_t *s_sideButton;
+static lv_obj_t *s_ribberButton;
 static lv_obj_t *s_techniqueButton;
 static lv_obj_t *s_renameButton;
 static lv_obj_t *s_deleteButton;
@@ -367,9 +377,14 @@ static void updatePage() {
   setText(s_name, s_current.name.c_str());
   setText(s_details, (sizeText(s_current.pattern) + " stitches").c_str());
 
-  std::string note = warningText(s_current.pattern, s_current.technique);
+  std::string note = warningText(s_current.pattern);
+  if (usesRibber() && s_settings.secondPass) {
+    note = std::string("Continue at the right side with yarn ") + (startColor(s_settings) == 0U ? "A." : "B.");
+  }
   setTextColor(s_note, note.empty() ? COLOR_MUTED : COLOR_ATTENTION);
-  if (note.empty()) {
+  if (note.empty() && usesRibber()) {
+    note = "Yarn A: background, B: pattern. Main carriage: KC and both part buttons. Ribber: lili.";
+  } else if (note.empty()) {
     static const char *const NOTES[] = {"Set the carriage for two colors. The selected needles knit the second one.",
                                         "Set the carriage to tuck. The needles that are not selected tuck.",
                                         "Set the carriage to slip. The needles that are not selected slip."};
@@ -386,6 +401,8 @@ static void updatePage() {
   setButtonText(s_repeatButton, s_settings.repeatAcross ? "Repeat across" : "Once in the center");
   setButtonText(s_sideButton, s_settings.mirrored ? "Image: knit side" : "Image: purl side");
   setButtonText(s_techniqueButton, techniqueName(s_current.technique));
+  setButtonText(s_ribberButton, s_settings.ribber ? "With ribber" : "Single bed");
+  setVisible(s_ribberButton, s_current.technique == Technique::twoColors);
   setVisible(s_techniqueButton, own);
   setVisible(s_renameButton, own);
   setVisible(s_deleteButton, own);
@@ -396,7 +413,11 @@ static void onSettingChanged() {
   s_settings.firstNeedle = static_cast<uint8_t>(s_firstNeedle.value());
   s_settings.lastNeedle = static_cast<uint8_t>(s_lastNeedle.value());
   s_settings.rows = static_cast<uint32_t>(s_rows.value());
-  s_settings.startRow = std::min(static_cast<uint32_t>(s_startRow.value()), s_settings.rows) - 1U;
+  const uint32_t startRow = std::min(static_cast<uint32_t>(s_startRow.value()), s_settings.rows) - 1U;
+  if (startRow != s_settings.startRow) {
+    s_settings.startRow = startRow;
+    s_settings.secondPass = false;
+  }
   updatePage();
 }
 
@@ -424,7 +445,9 @@ static void onKnit(lv_event_t *) {
   // It writes to the flash memory, so do it before the machine starts. The
   // pattern can be knitted even if this fails.
   s_store->saveSettings(s_settings);
-  s_startKnitting({s_current.pattern, s_settings});
+  KnitRequest request = {s_current.pattern, s_settings};
+  request.settings.ribber = usesRibber();
+  s_startKnitting(request);
   patternsClose();
 }
 
@@ -437,6 +460,8 @@ static void createPageScreen() {
   s_pageScreen = createScreen();
   s_bedImage.reset(new StitchImage(s_pageScreen, 24, 15, BED_IMAGE_WIDTH, BED_IMAGE_HEIGHT, COLOR_GOOD));
   s_name = createLabel(s_pageScreen, FONT_LARGE, PAGE_X, 16);
+  lv_obj_set_width(s_name, 716);
+  lv_label_set_long_mode(s_name, LV_LABEL_LONG_MODE_DOTS);
   s_details = createLabel(s_pageScreen, FONT_SMALL, PAGE_X, 74);
   s_note = createLabel(s_pageScreen, FONT_SMALL, PAGE_X, 110);
   setTextColor(s_details, COLOR_MUTED);
@@ -468,7 +493,14 @@ static void createPageScreen() {
                                 s_settings.mirrored = !s_settings.mirrored;
                                 updatePage();
                               });
-  s_techniqueButton = createButton(s_pageScreen, PAGE_X + 3 * PAGE_PITCH, BUTTON_Y, Stepper::WIDTH, BUTTON_HEIGHT, "",
+  s_ribberButton = createButton(s_pageScreen, PAGE_X + 3 * PAGE_PITCH, BUTTON_Y, Stepper::WIDTH, BUTTON_HEIGHT, "",
+                                FONT_SMALL, [](lv_event_t *) {
+                                  s_settings.ribber = !s_settings.ribber;
+                                  s_settings.secondPass = false;
+                                  updatePage();
+                                });
+  // Belongs to the pattern, everything below to the job
+  s_techniqueButton = createButton(s_pageScreen, PAGE_X + 3 * PAGE_PITCH - 188, 16, Stepper::WIDTH, BUTTON_HEIGHT, "",
                                    FONT_SMALL, onTechnique);
 
   constexpr int32_t ACTION_Y = 380;
@@ -610,7 +642,7 @@ static void updateRulers() {
 
 static void updateInfo() {
   const Pattern &pattern = s_editor.pattern();
-  const std::string warning = warningText(pattern, s_current.technique);
+  const std::string warning = warningText(pattern);
   setText(s_info, (sizeText(pattern) + (warning.empty() ? "" : "  " + warning)).c_str());
   setTextColor(s_info, warning.empty() ? COLOR_MUTED : COLOR_ATTENTION);
   setTextColor(s_undoButton, s_editor.canUndo() ? COLOR_TEXT : COLOR_NEEDLE_IDLE);
@@ -845,8 +877,11 @@ void patternsOpen() {
 
 void patternsClose() { show(nullptr); }
 
-void patternsContinue(uint32_t row) {
-  s_settings.startRow = row > 0U ? std::min(row, s_settings.rows) - 1U : s_settings.startRow;
+void patternsContinue(uint32_t row, bool secondPass) {
+  if (row > 0U) { // otherwise it has not been started yet
+    s_settings.startRow = std::min(row, s_settings.rows) - 1U;
+    s_settings.secondPass = secondPass;
+  }
   updatePage();
   show(s_pageScreen);
 }

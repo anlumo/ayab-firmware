@@ -719,6 +719,133 @@ TEST_F(PatternUiTest, test_stop_and_continue) {
   EXPECT_EQ(requests.at(1).settings.startRow, 43U);
 }
 
+TEST_F(PatternUiTest, test_ribber) {
+  tap("Patterns");
+  tap("Hearts");
+  EXPECT_FALSE(isShown("With ribber"));
+  tap("Single bed");
+  tap("Knit");
+  EXPECT_TRUE(requests.at(0).settings.ribber);
+  showIdle();
+
+  // It is kept for the next pattern, but only two colors need it
+  tap("Patterns");
+  tap("Tuck");
+  tap("Honeycomb");
+  EXPECT_FALSE(isShown("With ribber"));
+  EXPECT_FALSE(isShown("Single bed"));
+  tap("Knit");
+  EXPECT_FALSE(requests.at(1).settings.ribber);
+  showIdle();
+  JobSettings loaded = {};
+  EXPECT_TRUE(PatternStore(directory).loadSettings(&loaded));
+  EXPECT_TRUE(loaded.ribber);
+
+  tap("Patterns");
+  tap("Hearts");
+  tap("With ribber");
+  tap("Knit");
+  EXPECT_FALSE(requests.at(2).settings.ribber);
+}
+
+TEST_F(PatternUiTest, test_no_floats_with_the_ribber) {
+  Pattern pattern(20U, 1U);
+  pattern.set(0U, 0U, true);
+  store->save({0U, "Mine", Technique::twoColors, pattern});
+  tap("Patterns");
+  tap("Mine");
+  EXPECT_TRUE(isShown("Floats up to 19 stitches."));
+  tap("Single bed");
+  EXPECT_FALSE(isShown("Floats up to 19 stitches."));
+  tap("Edit");
+  EXPECT_TRUE(isShown("20 x 1"));
+  tap("Back");
+  tap("With ribber");
+  EXPECT_TRUE(isShown("Floats up to 19 stitches."));
+}
+
+static DisplayStatus ribberJob(DisplayView view, uint32_t row, bool secondPass) {
+  DisplayStatus status = job(view, row);
+  status.patternJob = true;
+  status.totalRows = 120U;
+  status.ribber = true;
+  status.severalColors = true;
+  status.secondPass = secondPass;
+  status.color = 1U;
+  return status;
+}
+
+TEST_F(PatternUiTest, test_yarn) {
+  DisplayStatus status = ribberJob(DisplayView::knitting, 42U, false);
+  status.yarnChange = true;
+  uiUpdate(status);
+  EXPECT_TRUE(isShown("Change to yarn B"));
+  EXPECT_FALSE(isShown("Knitting"));
+  EXPECT_TRUE(isShown("of 120"));
+  status.yarnChange = false;
+  uiUpdate(status);
+  EXPECT_TRUE(isShown("Knitting"));
+  EXPECT_TRUE(isShown("Yarn B"));
+  EXPECT_TRUE(isShown("Row"));
+  status.view = DisplayView::lastPass;
+  status.yarnChange = true;
+  status.color = 0U;
+  uiUpdate(status);
+  EXPECT_TRUE(isShown("Change to yarn A"));
+
+  status = job(DisplayView::knitting, 42U); // of the PC
+  uiUpdate(status);
+  EXPECT_FALSE(isShown("Yarn A"));
+  status.severalColors = true;
+  uiUpdate(status);
+  EXPECT_TRUE(isShown("Yarn A"));
+  EXPECT_TRUE(isShown("Pass"));
+  status.yarnChange = true;
+  uiUpdate(status);
+  EXPECT_TRUE(isShown("Change to yarn A"));
+}
+
+TEST_F(PatternUiTest, test_side_where_the_job_starts) {
+  uiUpdate(ribberJob(DisplayView::findCarriage, 0U, false));
+  EXPECT_TRUE(isShown("Start at the left side with yarn B, outside the turn mark."));
+  uiUpdate(ribberJob(DisplayView::findCarriage, 0U, true));
+  EXPECT_TRUE(isShown("Start at the right side with yarn B, outside the turn mark."));
+}
+
+TEST_F(PatternUiTest, test_continue_with_the_second_color) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("Single bed");
+  tap("Knit");
+  EXPECT_FALSE(requests.at(0).settings.secondPass);
+  uiUpdate(ribberJob(DisplayView::knitting, 43U, true));
+  tap("Stop");
+  tap("Stop knitting");
+  showIdle();
+  EXPECT_TRUE(isShown("Continue at the right side with yarn A."));
+  tap("Knit");
+  EXPECT_EQ(requests.at(1).settings.startRow, 42U);
+  EXPECT_TRUE(requests.at(1).settings.secondPass);
+
+  // Any other row starts with its first color
+  uiUpdate(ribberJob(DisplayView::knitting, 43U, true));
+  tap("Stop");
+  tap("Stop knitting");
+  showIdle();
+  step("Start at row", "+");
+  tap("Knit");
+  EXPECT_EQ(requests.at(2).settings.startRow, 43U);
+  EXPECT_FALSE(requests.at(2).settings.secondPass);
+
+  uiUpdate(ribberJob(DisplayView::knitting, 43U, true));
+  tap("Stop");
+  tap("Stop knitting");
+  showIdle();
+  tap("With ribber");
+  tap("Knit");
+  EXPECT_FALSE(requests.at(3).settings.secondPass);
+}
+
 TEST_F(PatternUiTest, test_stop_dialog_closes_at_the_end) {
   uiUpdate(patternJob(DisplayView::lastPass, 120U));
   tap("Stop");
@@ -774,6 +901,30 @@ TEST_F(PatternUiTest, test_images) {
   openNew();
   click(cell(3, 3).x, cell(3, 3).y);
   save("editor_new");
+  tap("Back");
+  tap("Discard");
+  tap("My patterns");
+  tap("Star 2");
+  tap("Single bed");
+  save("pattern_ribber");
+  tap("Knit");
+  DisplayStatus status = ribberJob(DisplayView::findCarriage, 0U, false);
+  status.color = 0U;
+  uiUpdate(status);
+  save("ribber_start");
+  status = ribberJob(DisplayView::knitting, 42U, false);
+  status.yarnChange = true;
+  status.carriageNeedle = -60;
+  status.direction = Direction_t::Left;
+  uiUpdate(status);
+  save("ribber_change");
+  uiUpdate(ribberJob(DisplayView::knitting, 42U, true));
+  save("ribber_knitting");
+  showIdle();
+  tap("Patterns");
+  tap("Star 2");
+  tap("With ribber");
+  tap("Knit"); // leaves the settings like before
 }
 
 int main(int argc, char *argv[]) {

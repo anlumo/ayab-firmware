@@ -55,8 +55,11 @@ struct DisplayStatus {
   uint32_t row;       // current row, starts with 1, 0 = none yet
   bool patternJob;    // a stored pattern, without the PC
   uint32_t totalRows; // 0 = unknown, the PC does not send it
-  bool severalColors; // the PC sends one line per color
-  uint8_t color;
+  bool ribber;        // the stored pattern needs two passes per row, one for each color
+  bool secondPass;    // of the current row, or of the row where the job is going to start
+  bool severalColors; // one pass per color
+  uint8_t color;      // yarn for the current pass, 0 = A
+  bool yarnChange;    // it is a different one than before, until the carriage reaches the needles
   uint8_t numNeedles; // 0 = unknown machine
   NeedleState needles[MAX_NEEDLES];
 
@@ -74,6 +77,7 @@ public:
 
 private:
   void countRows(const MachineSample &sample);
+  void updateYarn(const MachineSample &sample, bool nextLine);
   DisplayView selectView(const MachineSample &sample, uint32_t now);
   void updateNeedles(const MachineSample &sample);
 
@@ -81,7 +85,8 @@ private:
   OpState_t m_lastState = OpState::wait_for_machine;
   uint8_t m_lastLineNumber = 0U;
   uint32_t m_lines = 0U; // lines requested in this job
-  uint32_t m_startRow = 0U;
+  uint8_t m_lineColor = 0U; // of the needles that are being selected
+  uint32_t m_startPass = 0U; // of a stored pattern
   bool m_waiting = false;
   uint32_t m_waitingSince = 0U;
 };

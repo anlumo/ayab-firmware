@@ -31,7 +31,7 @@
 
 static std::unique_ptr<const KnitRequest> s_request; // `nullptr` if there is no job
 static bool s_knitting = false;                      // the carriage has been found
-static uint32_t s_nextRow = 0U;
+static uint32_t s_nextPass = 0U;
 static uint8_t s_line[MAX_LINE_BUFFER_LEN];
 
 /*!
@@ -48,7 +48,7 @@ bool isMachineFree() {
  * \param request Pattern and settings, kept until the end of the job.
  * \return Error code (0 = success, other values = error).
  *
- * The first row starts as soon as the carriage passes a turn mark.
+ * The first pass starts as soon as the carriage passes a turn mark.
  */
 Err_t startPatternJob(std::unique_ptr<const KnitRequest> request) {
   if (request == nullptr) {
@@ -65,7 +65,7 @@ Err_t startPatternJob(std::unique_ptr<const KnitRequest> request) {
   error = GlobalKnitter::initMachine(request->settings.machine);
   if (error == ErrorCode::success) {
     s_knitting = false;
-    s_nextRow = request->settings.startRow;
+    s_nextPass = startPass(request->settings);
     s_request = std::move(request);
   }
   return error;
@@ -112,12 +112,12 @@ void updatePatternJob() {
     return;
   }
   // Like the PC, add an empty line. `Knitter` ends the job after it.
-  const bool last = s_nextRow >= settings.rows;
+  const bool last = s_nextPass >= numPasses(settings);
   if (last) {
     memset(s_line, 0xFF, sizeof(s_line));
   } else {
-    selectNeedles(*s_request, s_nextRow, s_line);
-    s_nextRow++;
+    selectPass(*s_request, s_nextPass, s_line);
+    s_nextPass++;
   }
   GlobalKnitter::setNextLine(job.lineNumber);
   if (last) {
@@ -129,9 +129,12 @@ bool isPatternJobActive() { return s_request != nullptr; }
 
 PatternProgress getPatternProgress() {
   if (!isPatternJobActive()) {
-    return {false, 0U, 0U};
+    return {};
   }
-  return {true, s_request->settings.startRow, s_request->settings.rows};
+  const JobSettings &settings = s_request->settings;
+  const uint32_t currentPass = s_nextPass > 0U ? s_nextPass - 1U : 0U;
+  return {true,          settings.ribber, passColor(settings, currentPass), startColor(settings), startPass(settings),
+          settings.rows};
 }
 
 #endif // ARDUINO_AYAB_ESP32P4

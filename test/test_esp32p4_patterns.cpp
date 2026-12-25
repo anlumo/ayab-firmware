@@ -56,7 +56,7 @@ static const Image FLAG = {
 };
 
 static JobSettings settings(uint8_t firstNeedle, uint8_t lastNeedle, uint32_t rows) {
-  return {Machine_t::Kh930, firstNeedle, lastNeedle, false, false, rows, 0U};
+  return {Machine_t::Kh930, firstNeedle, lastNeedle, false, false, rows, 0U, false, false};
 }
 
 // Pattern
@@ -459,8 +459,8 @@ TEST_F(PatternStoreTest, test_failure) {
 }
 
 TEST_F(PatternStoreTest, test_settings) {
-  const JobSettings saved = {Machine_t::Kh270, 7U, 99U, true, true, 55U, 44U};
-  JobSettings loaded = {Machine_t::Kh910, 1U, 2U, false, false, 3U, 0U};
+  const JobSettings saved = {Machine_t::Kh270, 7U, 99U, true, true, 55U, 44U, true, true};
+  JobSettings loaded = {Machine_t::Kh910, 1U, 2U, false, false, 3U, 0U, false, false};
   PatternStore store(directory);
   EXPECT_FALSE(store.loadSettings(&loaded));
   EXPECT_EQ(loaded.lastNeedle, 2U);
@@ -471,9 +471,11 @@ TEST_F(PatternStoreTest, test_settings) {
   EXPECT_EQ(loaded.lastNeedle, 99U);
   EXPECT_TRUE(loaded.repeatAcross);
   EXPECT_TRUE(loaded.mirrored);
+  EXPECT_TRUE(loaded.ribber);
   EXPECT_EQ(loaded.rows, 3U); // unchanged
   EXPECT_EQ(loaded.startRow, 0U);
-  for (const char *damaged : {"", "x", "2 7", "9 7 99 1 1", "2 7 112 1 1", "2 99 7 1 1", "2 -7 99 1 1"}) {
+  EXPECT_FALSE(loaded.secondPass);
+  for (const char *damaged : {"", "x", "2 7 99 1 1", "9 7 99 1 1 1", "2 7 112 1 1 1", "2 99 7 1 1 1", "2 -7 99 1 1 1"}) {
     writeFile("settings.txt", damaged);
     EXPECT_FALSE(store.loadSettings(&loaded)) << damaged;
   }
@@ -592,6 +594,71 @@ TEST(SelectNeedlesTest, test_a_wide_pattern_is_cut_at_both_sides) {
   EXPECT_EQ(needles(request, 0U, 8U, 9U), "...XXX...");
 }
 
+/// Color and needles of one pass as text
+static std::string pass(const KnitRequest &request, uint32_t number, uint8_t first, uint8_t count) {
+  uint8_t line[MAX_LINE_BUFFER_LEN] = {0};
+  selectPass(request, number, line);
+  std::string text = passColor(request.settings, number) == 0U ? "A " : "B ";
+  for (int i = first; i < first + count; i++) {
+    text += (line[i / 8] & (1 << (i % 8))) == 0 ? 'X' : '.';
+  }
+  return text;
+}
+
+TEST(SelectPassTest, test_single_bed_has_one_pass_per_row) {
+  const KnitRequest request = {draw(FLAG), settings(10U, 14U, 40U)};
+  EXPECT_EQ(numPasses(request.settings), 40U);
+  EXPECT_EQ(startPass(request.settings), 0U);
+  EXPECT_EQ(pass(request, 0U, 10U, 5U), "A X....");
+  EXPECT_EQ(pass(request, 1U, 10U, 5U), "A XXX..");
+}
+
+// The order is A B B A, so that the color always changes at the same side
+TEST(SelectPassTest, test_ribber_has_one_pass_per_color) {
+  KnitRequest request = {draw(FLAG), settings(10U, 14U, 40U)};
+  request.settings.ribber = true;
+  EXPECT_EQ(numPasses(request.settings), 80U);
+  EXPECT_EQ(pass(request, 0U, 9U, 7U), "A ..XXXX.");
+  EXPECT_EQ(pass(request, 1U, 9U, 7U), "B .X.....");
+  EXPECT_EQ(pass(request, 2U, 9U, 7U), "B .XXX...");
+  EXPECT_EQ(pass(request, 3U, 9U, 7U), "A ....XX.");
+  EXPECT_EQ(pass(request, 4U, 9U, 7U), "A ..X.XX."); // like the first row
+  EXPECT_EQ(pass(request, 5U, 9U, 7U), "B .X.X...");
+}
+
+TEST(SelectPassTest, test_order_of_the_colors_with_an_odd_number_of_rows) {
+  KnitRequest request = {draw({"X.", "XX", ".."}), settings(10U, 11U, 40U)};
+  request.settings.ribber = true;
+  std::string colors;
+  for (uint32_t i = 0U; i < 14U; i++) {
+    colors += pass(request, i, 10U, 2U)[0];
+  }
+  EXPECT_EQ(colors, "ABBAABBAABBAAB");
+  EXPECT_EQ(pass(request, 6U, 10U, 2U), "B .."); // row 3 is the same as row 0
+  EXPECT_EQ(pass(request, 7U, 10U, 2U), "A XX");
+}
+
+// Around the pattern, all needles in work knit the background
+TEST(SelectPassTest, test_ribber_background) {
+  KnitRequest request = {draw(FLAG), settings(50U, 60U, 4U)};
+  request.settings.ribber = true;
+  EXPECT_EQ(pass(request, 0U, 48U, 15U), "A ..XXX.XXXXXXX..");
+  EXPECT_EQ(pass(request, 1U, 48U, 15U), "B .....X.........");
+  EXPECT_EQ(pass(request, 0U, 0U, 50U), "A " + std::string(50, '.'));
+  EXPECT_EQ(pass(request, 0U, 61U, 139U), "A " + std::string(139, '.'));
+}
+
+TEST(SelectPassTest, test_continue) {
+  JobSettings single = settings(10U, 14U, 40U);
+  single.startRow = 7U;
+  EXPECT_EQ(startPass(single), 7U);
+  JobSettings ribber = single;
+  ribber.ribber = true;
+  EXPECT_EQ(startPass(ribber), 14U);
+  ribber.secondPass = true;
+  EXPECT_EQ(startPass(ribber), 15U);
+}
+
 // Knitting
 
 class Esp32P4PatternJobTest : public Esp32P4SessionTest {
@@ -626,12 +693,12 @@ protected:
     return line;
   }
 
-  // The AYAB app, single bed. It answers at once, sends the image from the
-  // bottom to the top, and an empty line at the end.
-  void startFromPc(Machine_t machine, const Pattern &image, bool mirrored) {
+  // The AYAB app, single bed or "Ribber: Classic" with two colors. It answers at
+  // once, sends the image from the bottom to the top, and an empty line at the end.
+  void startFromPc(Machine_t machine, const Pattern &image, bool mirrored, bool ribber) {
     reqInit(machine);
     bool started = false;
-    afterStep = [this, image, mirrored, started]() mutable {
+    afterStep = [this, image, mirrored, ribber, started]() mutable {
       if (!started && GlobalFsm::getState() == OpState::ready) {
         started = true;
         receive(AYAB_API::reqStart, {0U, 199U, 0U});
@@ -640,15 +707,18 @@ protected:
       if (GlobalFsm::getState() != OpState::knit || !GlobalKnitter::getJob().lineRequested) {
         return;
       }
-      const uint8_t row = GlobalKnitter::getJob().lineNumber;
+      const uint8_t line = GlobalKnitter::getJob().lineNumber;
+      const uint8_t row = ribber ? line / 2U : line;
       const bool last = row == image.height();
-      std::vector<uint8_t> message = {row, 0U, static_cast<uint8_t>(last)};
-      message.resize(3U + 25U, 0U);
+      const uint8_t color = ribber && !last ? std::vector<uint8_t>{0U, 1U, 1U, 0U}[line % 4U] : 0U;
+      const bool background = ribber && !last && color == 0U;
+      std::vector<uint8_t> message = {line, color, static_cast<uint8_t>(last)};
+      message.resize(3U + 25U, background ? 0xFFU : 0x00U);
       for (uint16_t x = 0U; x < image.width() && !last; x++) {
         const int needle = (200 - image.width() + 1) / 2 + x;
         const uint16_t column = mirrored ? static_cast<uint16_t>(image.width() - 1U - x) : x;
         if (image.get(column, static_cast<uint16_t>(image.height() - 1U - row))) {
-          message[static_cast<size_t>(3 + needle / 8)] |= static_cast<uint8_t>(1U << (needle % 8));
+          message[static_cast<size_t>(3 + needle / 8)] ^= static_cast<uint8_t>(1U << (needle % 8));
         }
       }
       receive(AYAB_API::cnfLine, message);
@@ -662,6 +732,7 @@ constexpr int Esp32P4PatternJobTest::RIGHT_SIDE;
 struct PcComparison {
   Machine_t machine;
   bool mirrored;
+  bool ribber;
 };
 
 class Esp32P4SameAsPcTest : public Esp32P4PatternJobTest, public WithParamInterface<PcComparison> {};
@@ -675,9 +746,10 @@ TEST_P(Esp32P4SameAsPcTest, test_same_solenoids_at_every_needle) {
     }
   }
 
-  startFromPc(GetParam().machine, pattern, GetParam().mirrored);
+  const int passes = GetParam().ribber ? 2 * ROWS : ROWS;
+  startFromPc(GetParam().machine, pattern, GetParam().mirrored, GetParam().ribber);
   enter();
-  pass(ROWS + 1);
+  pass(passes + 1);
   afterStep = nullptr;
   const std::vector<uint16_t> pcTrace = trace;
   ASSERT_EQ(status().view, DisplayView::finished);
@@ -686,20 +758,23 @@ TEST_P(Esp32P4SameAsPcTest, test_same_solenoids_at_every_needle) {
   trace.clear();
   GlobalFsm::init();
   GlobalKnitter::init();
-  ASSERT_EQ(start(pattern, {GetParam().machine, 0U, 199U, false, GetParam().mirrored, ROWS, 0U}), ErrorCode::success);
+  ASSERT_EQ(start(pattern, {GetParam().machine, 0U, 199U, false, GetParam().mirrored, ROWS, 0U, GetParam().ribber, false}),
+            ErrorCode::success);
   enter();
-  pass(ROWS + 1);
+  pass(passes + 1);
   EXPECT_EQ(trace, pcTrace);
 }
 
 INSTANTIATE_TEST_SUITE_P(Machines, Esp32P4SameAsPcTest,
-                         Values(PcComparison{Machine_t::Kh910, false}, PcComparison{Machine_t::Kh910, true},
-                                PcComparison{Machine_t::Kh930, false}, PcComparison{Machine_t::Kh930, true}));
+                         Values(PcComparison{Machine_t::Kh910, false, false}, PcComparison{Machine_t::Kh910, true, false},
+                                PcComparison{Machine_t::Kh930, false, false}, PcComparison{Machine_t::Kh930, true, false},
+                                PcComparison{Machine_t::Kh910, false, true}, PcComparison{Machine_t::Kh910, true, true},
+                                PcComparison{Machine_t::Kh930, false, true}, PcComparison{Machine_t::Kh930, true, true}));
 
 TEST_F(Esp32P4PatternJobTest, test_every_row) {
   constexpr uint32_t ROWS = 300U; // the line number has only 8 bits
   const Pattern pattern = draw(FLAG);
-  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, true, false, ROWS, 0U};
+  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, true, false, ROWS, 0U, false, false};
   ASSERT_EQ(start(pattern, jobSettings), ErrorCode::success);
   EXPECT_TRUE(isPatternJobActive());
   carriageNeedle = -20;
@@ -719,7 +794,7 @@ TEST_F(Esp32P4PatternJobTest, test_every_row) {
 
 TEST_F(Esp32P4PatternJobTest, test_continue_at_a_later_row) {
   const Pattern pattern = draw(FLAG);
-  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, false, false, 10U, 7U};
+  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, false, false, 10U, 7U, false, false};
   ASSERT_EQ(start(pattern, jobSettings), ErrorCode::success);
   carriageNeedle = -20;
   moveTo(20);
@@ -730,9 +805,24 @@ TEST_F(Esp32P4PatternJobTest, test_continue_at_a_later_row) {
   EXPECT_TRUE(GlobalKnitter::getJob().lastLine);
 }
 
+// After a stop at the right side, the row has got only its first color
+TEST_F(Esp32P4PatternJobTest, test_continue_with_the_second_color) {
+  const KnitRequest request = {draw(FLAG), {Machine_t::Kh910, 80U, 119U, false, false, 10U, 7U, true, true}};
+  ASSERT_EQ(start(request.pattern, request.settings), ErrorCode::success);
+  carriageNeedle = 224;
+  moveTo(150);
+  for (uint32_t number = 15U; number < 20U; number++) {
+    std::vector<uint8_t> expected(MAX_LINE_BUFFER_LEN);
+    selectPass(request, number, expected.data());
+    ASSERT_EQ(currentLine(), expected) << number;
+    pass();
+  }
+  EXPECT_TRUE(GlobalKnitter::getJob().lastLine);
+}
+
 TEST_F(Esp32P4PatternJobTest, test_second_job) {
   const Pattern pattern = draw(FLAG);
-  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, false, false, 2U, 0U};
+  const JobSettings jobSettings = {Machine_t::Kh930, 80U, 119U, false, false, 2U, 0U, false, false};
   for (int job = 0; job < 2; job++) {
     ASSERT_EQ(start(pattern, jobSettings), ErrorCode::success);
     enter();
@@ -744,12 +834,12 @@ TEST_F(Esp32P4PatternJobTest, test_second_job) {
 
 TEST_F(Esp32P4PatternJobTest, test_invalid_settings) {
   const Pattern pattern = draw(FLAG);
-  EXPECT_EQ(start(pattern, {Machine_t::NoMachine, 80U, 119U, false, false, 4U, 0U}), ErrorCode::no_machine_type);
-  EXPECT_EQ(start(pattern, {Machine_t::Kh930, 80U, 200U, false, false, 4U, 0U}), ErrorCode::needle_value_invalid);
-  EXPECT_EQ(start(pattern, {Machine_t::Kh270, 80U, 112U, false, false, 4U, 0U}), ErrorCode::needle_value_invalid);
-  EXPECT_EQ(start(pattern, {Machine_t::Kh930, 80U, 80U, false, false, 4U, 0U}), ErrorCode::needle_value_invalid);
-  EXPECT_NE(start(pattern, {Machine_t::Kh930, 80U, 119U, false, false, 0U, 0U}), ErrorCode::success);
-  EXPECT_NE(start(pattern, {Machine_t::Kh930, 80U, 119U, false, false, 4U, 4U}), ErrorCode::success);
+  EXPECT_EQ(start(pattern, {Machine_t::NoMachine, 80U, 119U, false, false, 4U, 0U, false, false}), ErrorCode::no_machine_type);
+  EXPECT_EQ(start(pattern, {Machine_t::Kh930, 80U, 200U, false, false, 4U, 0U, false, false}), ErrorCode::needle_value_invalid);
+  EXPECT_EQ(start(pattern, {Machine_t::Kh270, 80U, 112U, false, false, 4U, 0U, false, false}), ErrorCode::needle_value_invalid);
+  EXPECT_EQ(start(pattern, {Machine_t::Kh930, 80U, 80U, false, false, 4U, 0U, false, false}), ErrorCode::needle_value_invalid);
+  EXPECT_NE(start(pattern, {Machine_t::Kh930, 80U, 119U, false, false, 0U, 0U, false, false}), ErrorCode::success);
+  EXPECT_NE(start(pattern, {Machine_t::Kh930, 80U, 119U, false, false, 4U, 4U, false, false}), ErrorCode::success);
   EXPECT_NE(startPatternJob(nullptr), ErrorCode::success);
   EXPECT_FALSE(isPatternJobActive());
   loop();
@@ -833,7 +923,7 @@ TEST_F(Esp32P4PatternJobTest, test_stop_does_not_affect_a_job_of_the_pc) {
 // Display
 
 TEST_F(Esp32P4PatternJobTest, test_display_shows_the_progress) {
-  ASSERT_EQ(start(draw(FLAG), {Machine_t::Kh930, 80U, 119U, false, false, 10U, 7U}), ErrorCode::success);
+  ASSERT_EQ(start(draw(FLAG), {Machine_t::Kh930, 80U, 119U, false, false, 10U, 7U, false, false}), ErrorCode::success);
   loop();
   EXPECT_EQ(status().view, DisplayView::findCarriage);
   EXPECT_TRUE(status().patternJob);
@@ -861,6 +951,76 @@ TEST_F(Esp32P4PatternJobTest, test_display_shows_the_progress) {
   EXPECT_FALSE(status().patternJob);
   EXPECT_EQ(status().totalRows, 0U);
   EXPECT_EQ(status().row, 1U);
+}
+
+TEST_F(Esp32P4PatternJobTest, test_display_with_the_ribber) {
+  ASSERT_EQ(start(draw(FLAG), {Machine_t::Kh910, 80U, 119U, false, false, 10U, 6U, true, false}), ErrorCode::success);
+  loop();
+  EXPECT_EQ(status().view, DisplayView::findCarriage);
+  EXPECT_TRUE(status().ribber);
+  EXPECT_FALSE(status().secondPass);
+  carriageNeedle = -20;
+  moveTo(20);
+  const std::string yarns = "AABBAABBA"; // the first pass only selects needles
+  for (uint32_t i = 0U; i < 8U; i++) {
+    EXPECT_EQ(status().view, DisplayView::knitting);
+    EXPECT_EQ(status().row, 7U + i / 2U);
+    EXPECT_EQ(status().secondPass, i % 2U == 1U);
+    EXPECT_TRUE(status().severalColors);
+    EXPECT_EQ('A' + status().color, yarns[i]) << i;
+    EXPECT_EQ(status().yarnChange, i > 0U && yarns[i] != yarns[i - 1U]) << i;
+    if (status().yarnChange) {
+      EXPECT_LT(carriageNeedle, 0); // the color changer is at the left side
+    }
+    pass();
+  }
+  EXPECT_EQ(status().view, DisplayView::lastPass);
+  EXPECT_EQ(status().row, 10U);
+  EXPECT_EQ('A' + status().color, yarns[8]);
+  EXPECT_TRUE(status().yarnChange);
+  pass();
+  EXPECT_EQ(status().view, DisplayView::finished);
+  EXPECT_EQ(status().row, 10U);
+  EXPECT_EQ(status().totalRows, 10U);
+
+  startJob(80U, 119U);
+  EXPECT_FALSE(status().ribber);
+  EXPECT_FALSE(status().secondPass);
+  EXPECT_FALSE(status().severalColors);
+}
+
+TEST_F(Esp32P4PatternJobTest, test_display_continues_with_the_second_color) {
+  ASSERT_EQ(start(draw(FLAG), {Machine_t::Kh910, 80U, 119U, false, false, 10U, 6U, true, true}), ErrorCode::success);
+  loop();
+  EXPECT_EQ(status().view, DisplayView::findCarriage);
+  EXPECT_TRUE(status().secondPass); // has to start at the right side
+  EXPECT_EQ(status().color, 0U);
+  carriageNeedle = 224;
+  moveTo(150);
+  EXPECT_EQ(status().row, 7U);
+  EXPECT_TRUE(status().secondPass);
+  // The needles of the first color have been selected before the stop
+  EXPECT_EQ(status().color, 0U);
+  EXPECT_FALSE(status().yarnChange);
+  pass();
+  EXPECT_EQ(status().row, 8U);
+  EXPECT_FALSE(status().secondPass);
+  EXPECT_EQ(status().color, 1U);
+  EXPECT_TRUE(status().yarnChange);
+}
+
+// The yarn is needed before the carriage reaches the needles
+TEST_F(Esp32P4PatternJobTest, test_display_shows_the_first_yarn) {
+  const std::string yarns = "AABB"; // row 1, row 1 with its second color, row 2, ...
+  for (uint32_t i = 0U; i < 4U; i++) {
+    ASSERT_EQ(start(draw(FLAG), {Machine_t::Kh910, 80U, 119U, false, false, 10U, i / 2U, true, i % 2U == 1U}),
+              ErrorCode::success);
+    loop();
+    EXPECT_EQ(status().view, DisplayView::findCarriage);
+    EXPECT_EQ('A' + status().color, yarns[i]) << i;
+    stopPatternJob();
+    loop();
+  }
 }
 
 TEST_F(Esp32P4PatternJobTest, test_stop_button) {

@@ -222,13 +222,40 @@ TEST_F(Esp32P4DisplayTest, test_color_is_shown_only_with_several_colors) {
   moveTo(180);
   sendLine(1U, 1U);
   EXPECT_TRUE(status().severalColors);
-  EXPECT_EQ(status().color, 1U);
   moveTo(20);
   sendLine(2U, 0U);
   EXPECT_TRUE(status().severalColors);
-  EXPECT_EQ(status().color, 0U);
   startJob(80U, 119U);
   EXPECT_FALSE(status().severalColors);
+  EXPECT_FALSE(status().yarnChange);
+  EXPECT_EQ(status().color, 0U);
+}
+
+// Each pass knits the needles that have been selected in the one before
+TEST_F(Esp32P4DisplayTest, test_yarn_of_the_current_pass) {
+  const uint8_t colors[] = {0U, 1U, 1U, 0U, 0U, 1U, 1U}; // two colors with the ribber
+  startJob(80U, 119U);
+  sendLine(0U, colors[0]);
+  EXPECT_EQ(status().color, 0U);
+  EXPECT_FALSE(status().yarnChange);
+  for (uint8_t line = 1U; line < sizeof(colors); line++) {
+    const bool left = line % 2U == 0U;
+    moveTo(left ? 20 : 180);
+    for (int i = 0; i < 2; i++) { // before and after the answer of the PC
+      EXPECT_EQ(status().color, colors[line - 1U]) << int(line);
+      EXPECT_EQ(status().yarnChange, left) << int(line); // where the color changer is
+      sendLine(line, colors[line]);
+    }
+    moveTo(left ? 70 : 130);
+    EXPECT_EQ(status().yarnChange, left) << int(line);
+    moveTo(left ? 90 : 110);
+    EXPECT_FALSE(status().yarnChange) << int(line);
+    EXPECT_EQ(status().color, colors[line - 1U]) << int(line);
+  }
+  moveTo(180);
+  sendLine(7U, 0U, true, 0x00U); // the empty line at the end
+  EXPECT_EQ(status().view, DisplayView::lastPass);
+  EXPECT_EQ(status().color, 1U);
 }
 
 TEST_F(Esp32P4DisplayTest, test_refused_request) {

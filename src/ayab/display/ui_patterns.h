@@ -51,7 +51,8 @@ void patternsCreate(PatternStore *store, StartKnitting startKnitting, void (*scr
 void patternsOpen();
 void patternsClose();
 /// Show the pattern of the last job again, to continue with this row (starts with 1).
-void patternsContinue(uint32_t row);
+/// \param secondPass With the ribber: continue with the second color of the row.
+void patternsContinue(uint32_t row, bool secondPass);
 /// The screen to show, or `nullptr` if they are closed
 lv_obj_t *patternsScreen();
 /// Name of the last pattern that was started

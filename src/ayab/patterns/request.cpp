@@ -57,6 +57,45 @@ void selectNeedles(const KnitRequest &request, uint32_t row, uint8_t *line) {
   }
 }
 
+static uint32_t passesPerRow(const JobSettings &settings) { return settings.ribber ? 2U : 1U; }
+
+uint32_t numPasses(const JobSettings &settings) { return settings.rows * passesPerRow(settings); }
+
+uint32_t startPass(const JobSettings &settings) {
+  return settings.startRow * passesPerRow(settings) + (settings.ribber && settings.secondPass ? 1U : 0U);
+}
+
+uint8_t passColor(const JobSettings &settings, uint32_t pass) {
+  return settings.ribber ? static_cast<uint8_t>((pass + pass / 2U) % 2U) : 0U;
+}
+
+uint8_t startColor(const JobSettings &settings) {
+  // If a piece is continued, the needles are still selected
+  const uint32_t pass = startPass(settings);
+  return passColor(settings, pass > 0U ? pass - 1U : 0U);
+}
+
+/*!
+ * \brief Work out the needles of one pass.
+ * \param request Pattern and settings of the job.
+ * \param pass Pass of the piece, starts with 0.
+ * \param line Result with `MAX_LINE_BUFFER_LEN` bytes, bit = 0: selected.
+ *
+ * With the ribber, each row needs one pass per color. This is the same as
+ * "Ribber: Classic" with two colors in the AYAB app: the order is A B B A, so
+ * the yarn is always changed at the side where the job has been started.
+ */
+void selectPass(const KnitRequest &request, uint32_t pass, uint8_t *line) {
+  const JobSettings &settings = request.settings;
+  selectNeedles(request, pass / passesPerRow(settings), line);
+  if (settings.ribber && passColor(settings, pass) == 0U) {
+    // The background, also beside the pattern
+    for (int needle = settings.firstNeedle; needle <= settings.lastNeedle; needle++) {
+      line[needle / 8] = static_cast<uint8_t>(line[needle / 8] ^ (1U << (needle % 8)));
+    }
+  }
+}
+
 Err_t checkSettings(const JobSettings &settings) {
   const auto machine = static_cast<uint8_t>(settings.machine);
   if (machine >= NUM_MACHINES) {

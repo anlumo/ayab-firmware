@@ -222,9 +222,9 @@ uint16_t PatternStore::save(const StoredPattern &pattern) {
 
 bool PatternStore::saveSettings(const JobSettings &settings) {
   char text[32];
-  const int size = snprintf(text, sizeof(text), "%u %u %u %u %u\n", static_cast<unsigned>(settings.machine),
+  const int size = snprintf(text, sizeof(text), "%u %u %u %u %u %u\n", static_cast<unsigned>(settings.machine),
                             settings.firstNeedle, settings.lastNeedle, settings.repeatAcross ? 1U : 0U,
-                            settings.mirrored ? 1U : 0U);
+                            settings.mirrored ? 1U : 0U, settings.ribber ? 1U : 0U);
   return replaceFile(m_directory + "/settings.txt", {text, text + size});
 }
 
@@ -236,8 +236,9 @@ bool PatternStore::loadSettings(JobSettings *settings) const {
   unsigned lastNeedle;
   unsigned repeatAcross;
   unsigned mirrored;
-  if (sscanf(reinterpret_cast<const char *>(file.data()), "%u %u %u %u %u", &machine, &firstNeedle, &lastNeedle,
-             &repeatAcross, &mirrored) != 5 ||
+  unsigned ribber;
+  if (sscanf(reinterpret_cast<const char *>(file.data()), "%u %u %u %u %u %u", &machine, &firstNeedle, &lastNeedle,
+             &repeatAcross, &mirrored, &ribber) != 6 ||
       machine > UINT8_MAX || firstNeedle > UINT8_MAX || lastNeedle > UINT8_MAX) {
     return false;
   }
@@ -248,11 +249,13 @@ bool PatternStore::loadSettings(JobSettings *settings) const {
   loaded.lastNeedle = static_cast<uint8_t>(lastNeedle);
   loaded.repeatAcross = repeatAcross != 0U;
   loaded.mirrored = mirrored != 0U;
+  loaded.ribber = ribber != 0U;
   if (checkSettings(loaded) != ErrorCode::success) {
     return false;
   }
   loaded.rows = settings->rows;
   loaded.startRow = settings->startRow;
+  loaded.secondPass = settings->secondPass;
   *settings = loaded;
   return true;
 }

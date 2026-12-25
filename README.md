@@ -74,7 +74,16 @@ The board can also knit patterns without the computer. Tap *Patterns* on the dis
 - After *Stop*, the pattern can be continued with the same row. If the power fails, enter the row at *Start at row*.
 - While a stored pattern is being knitted, the board refuses requests from the computer.
 
-Only one needle selection per row is possible, so there is no color separation for knitting with a ribber.
+##### Two colors with the ribber
+
+With *With ribber*, a two-color pattern is knitted as double bed jacquard, like *Ribber: Classic* with two colors in the AYAB app. There are no floats, because the ribber knits the yarn that is not needed in the front. The firmware does not control the ribber or the color changer, for example KR-830, KR-850 and KRC-830.
+
+- Yarn A knits the empty stitches of the pattern, yarn B the drawn ones.
+- Each row needs two passes of the carriage. The yarn is changed after every second pass, always at the left side, where the color changer is. The display shows which yarn is needed.
+- Start with the carriage at the left side. If you stop at the right side, continue there: the row has still to get its second color.
+- Settings of the carriages: KC and both part buttons on the main carriage, lili on the ribber carriage. The ribber needs an even number of needles. See [Double Bed Jacquard](https://manual.ayab-knitting.com/0.95/how_to_knit/dbj_2-color/) in the AYAB manual.
+
+Patterns with more than two colors still need the computer.
 
 The patterns are saved in the flash memory, as images in the PBM format.
 

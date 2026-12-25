@@ -47,7 +47,8 @@ static lv_obj_t *s_title;
 static lv_obj_t *s_hint;
 static lv_obj_t *s_rowCaption;
 static lv_obj_t *s_row;
-static lv_obj_t *s_color;
+static lv_obj_t *s_total;
+static lv_obj_t *s_yarn;
 static lv_obj_t *s_bed;
 static lv_obj_t *s_marker;
 static lv_obj_t *s_markerLabel;
@@ -117,7 +118,7 @@ static void askToStop(lv_event_t *) {
   s_stopDialog = showQuestion(s_mainScreen, "Stop knitting? You can continue with the same row later.", "Keep knitting",
                               "Stop knitting", [] {
                                 s_sendCommand({DisplayAction::stopPattern, 0U});
-                                patternsContinue(s_status.row);
+                                patternsContinue(s_status.row, s_status.secondPass);
                               });
   lv_obj_add_event_cb(s_stopDialog, [](lv_event_t *) { s_stopDialog = nullptr; }, LV_EVENT_DELETE, nullptr);
 }
@@ -127,13 +128,13 @@ static void createMainScreen() {
 
   s_title = createLabel(s_mainScreen, &ayab_font_title, MARGIN, 32);
   s_hint = createLabel(s_mainScreen, FONT_MEDIUM, MARGIN, 128);
-  lv_obj_set_width(s_hint, 1080);
   lv_label_set_long_mode(s_hint, LV_LABEL_LONG_MODE_WRAP);
 
   s_row = createLabel(s_mainScreen, &ayab_font_row, 0, 0);
   lv_obj_align(s_row, LV_ALIGN_TOP_RIGHT, -MARGIN, 36);
   s_rowCaption = createLabel(s_mainScreen, FONT_LARGE, 0, 0);
-  s_color = createLabel(s_mainScreen, FONT_LARGE, 0, 0);
+  s_total = createLabel(s_mainScreen, FONT_LARGE, 0, 0);
+  s_yarn = createLabel(s_mainScreen, FONT_LARGE, 900, 130);
   setTextColor(s_rowCaption, COLOR_MUTED);
 
   s_bed = createBox(s_mainScreen, 0, BED_Y, UI_WIDTH, BED_HEIGHT, COLOR_BACKGROUND);
@@ -223,25 +224,21 @@ static void updateRow(const DisplayStatus &status) {
   const bool visible = status.row > 0U;
   setVisible(s_row, visible);
   setVisible(s_rowCaption, visible);
-  setVisible(s_color, visible && (status.severalColors || status.patternJob) && status.view != DisplayView::finished);
+  setVisible(s_total, visible && status.patternJob && status.view != DisplayView::finished);
   if (!visible) {
     return;
   }
   char text[16];
   snprintf(text, sizeof(text), "%lu", static_cast<unsigned long>(status.row));
   bool changed = setText(s_row, text);
-  // With several colors, each pass of the carriage knits only one of them
-  const char *caption = status.severalColors ? "Pass" : status.view == DisplayView::finished ? "Rows" : "Row";
+  // The PC does not send the row, only the lines for each color
+  const char *caption = status.severalColors && !status.patternJob ? "Pass" : status.view == DisplayView::finished ? "Rows" : "Row";
   changed = setText(s_rowCaption, caption) || changed;
-  if (status.patternJob) {
-    snprintf(text, sizeof(text), "of %lu", static_cast<unsigned long>(status.totalRows));
-  } else {
-    snprintf(text, sizeof(text), "Yarn %c", 'A' + status.color % 26);
-  }
-  changed = setText(s_color, text) || changed;
+  snprintf(text, sizeof(text), "of %lu", static_cast<unsigned long>(status.totalRows));
+  changed = setText(s_total, text) || changed;
   if (changed) {
     lv_obj_align_to(s_rowCaption, s_row, LV_ALIGN_OUT_LEFT_TOP, -28, 6);
-    lv_obj_align_to(s_color, s_row, LV_ALIGN_OUT_LEFT_BOTTOM, -28, -4);
+    lv_obj_align_to(s_total, s_row, LV_ALIGN_OUT_LEFT_BOTTOM, -28, -4);
   }
 }
 
@@ -295,10 +292,29 @@ static void updateMainScreen(const DisplayStatus &status, bool bedChanged) {
   } else if (status.view == DisplayView::findCarriage && status.patternJob) {
     text.hint = "Start outside a turn mark and move it to the other side. This selects the needles of the first row.";
   }
+  const char yarn = static_cast<char>('A' + status.color % 26);
+  char buffer[80];
+  if (status.ribber && status.view == DisplayView::findCarriage) {
+    // Then the yarn is always changed at the left side
+    snprintf(buffer, sizeof(buffer), "Start at the %s side with yarn %c, outside the turn mark.",
+             status.secondPass ? "right" : "left", yarn);
+    text.hint = buffer;
+  } else if (status.yarnChange && (status.view == DisplayView::knitting || status.view == DisplayView::lastPass)) {
+    snprintf(buffer, sizeof(buffer), "Change to yarn %c", yarn);
+    text.title = buffer;
+    text.color = COLOR_ATTENTION;
+  }
   if (status.error != ErrorCode::success && (status.view == DisplayView::idle || status.view == DisplayView::ready ||
                                              status.view == DisplayView::findCarriage)) {
     text.hint = errorText(status.error);
     hintColor = COLOR_BAD;
+  }
+  const bool showYarn = status.severalColors && status.row > 0U && status.view != DisplayView::finished;
+  setVisible(s_yarn, showYarn);
+  setText(s_yarn, (std::string("Yarn ") + yarn).c_str());
+  const int32_t hintWidth = showYarn ? 830 : 1080;
+  if (lv_obj_get_style_width(s_hint, LV_PART_MAIN) != hintWidth) {
+    lv_obj_set_width(s_hint, hintWidth);
   }
   setText(s_title, text.title);
   setTextColor(s_title, text.color);

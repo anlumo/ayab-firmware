@@ -37,6 +37,8 @@ struct JobSettings {
   bool mirrored;     // the image shows the knit side, not the purl side
   uint32_t rows;     // of the whole piece, the pattern is repeated upwards
   uint32_t startRow; // to continue a piece, 0 = from the beginning
+  bool ribber;       // two colors with the ribber: one pass per color, without floats
+  bool secondPass;   // only with `ribber`: `startRow` has got its first color already
 };
 
 struct KnitRequest {
@@ -47,6 +49,18 @@ struct KnitRequest {
 /// Work out the needles of one row, in the format of the line buffer of
 /// `Knitter`: bit = 0 for a selected needle.
 void selectNeedles(const KnitRequest &request, uint32_t row, uint8_t *line);
+
+/// Passes of the carriage that select needles, for the whole piece
+uint32_t numPasses(const JobSettings &settings);
+/// The first pass of the job, not 0 if a piece is continued
+uint32_t startPass(const JobSettings &settings);
+/// Color of the needles that are selected in this pass, 0 = empty stitches,
+/// 1 = drawn ones. They are knitted in the next pass.
+uint8_t passColor(const JobSettings &settings, uint32_t pass);
+/// Color of the needles that are knitted in the first pass of the job
+uint8_t startColor(const JobSettings &settings);
+/// Work out the needles of one pass, like `selectNeedles()`.
+void selectPass(const KnitRequest &request, uint32_t pass, uint8_t *line);
 
 /// \return Error code (0 = success, other values = error).
 Err_t checkSettings(const JobSettings &settings);

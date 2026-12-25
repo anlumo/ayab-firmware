@@ -50,8 +50,8 @@ MachineSample sampleMachine() {
   sample.lineNumber = job.lineNumber;
   sample.lineRequested = job.lineRequested;
   sample.lastLine = job.lastLine;
-  sample.color = GlobalCom::getLineColor();
   sample.pattern = getPatternProgress();
+  sample.color = sample.pattern.active ? sample.pattern.color : GlobalCom::getLineColor();
   if (job.line != nullptr) {
     memcpy(sample.line, job.line, sizeof(sample.line));
   } else {
