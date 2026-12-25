@@ -805,6 +805,94 @@ TEST_F(PatternUiTest, test_yarn) {
   EXPECT_TRUE(isShown("Change to yarn A"));
 }
 
+static void collectLabels(lv_obj_t *obj, std::vector<lv_obj_t *> *found) {
+  if (lv_obj_is_hidden(obj)) {
+    return;
+  }
+  if (lv_obj_check_type(obj, &lv_label_class)) {
+    found->push_back(obj);
+  }
+  for (uint32_t i = 0U; i < lv_obj_get_child_count(obj); i++) {
+    collectLabels(lv_obj_get_child(obj, static_cast<int32_t>(i)), found);
+  }
+}
+
+/// Text on the active screen that has only one word in its last line
+static std::string singleWord() {
+  run(50U);
+  std::vector<lv_obj_t *> labels;
+  collectLabels(lv_screen_active(), &labels);
+  for (lv_obj_t *label : labels) {
+    const std::string text = lv_label_get_text(label);
+    const size_t last = text.rfind(' ');
+    if (last == std::string::npos || last == 0U) {
+      continue;
+    }
+    lv_point_t before;
+    lv_point_t after;
+    lv_label_get_letter_pos(label, static_cast<uint32_t>(last - 1U), &before);
+    lv_label_get_letter_pos(label, static_cast<uint32_t>(last + 1U), &after);
+    if (before.y != after.y) {
+      return text;
+    }
+  }
+  return "";
+}
+
+TEST_F(PatternUiTest, test_no_single_word_in_the_last_line) {
+  for (DisplayView view : {DisplayView::idle, DisplayView::findCarriage, DisplayView::ready, DisplayView::knitting,
+                           DisplayView::waitingForLine, DisplayView::lastPass, DisplayView::finished, DisplayView::error}) {
+    const uint32_t row = view == DisplayView::findCarriage || view == DisplayView::ready ? 0U : 42U;
+    for (Err_t error : {ErrorCode::success, ErrorCode::checksum_error, ErrorCode::needle_value_invalid,
+                        ErrorCode::no_machine_type, ErrorCode::wrong_machine_state}) {
+      for (bool severalColors : {false, true}) {
+        DisplayStatus status = job(view, row);
+        status.error = error;
+        status.severalColors = severalColors;
+        uiUpdate(status);
+        EXPECT_EQ(singleWord(), "");
+        status.patternJob = true;
+        status.totalRows = 120U;
+        uiUpdate(status);
+        EXPECT_EQ(singleWord(), "");
+      }
+    }
+    for (bool secondPass : {false, true}) {
+      uiUpdate(ribberJob(view, row, secondPass));
+      EXPECT_EQ(singleWord(), "");
+    }
+  }
+}
+
+TEST_F(PatternUiTest, test_keyboard_is_dark) {
+  openEditor("Hearts");
+  tap("Save");
+  run(200U);
+  int light = 0;
+  int total = 0;
+  for (int32_t y = 116; y < UI_HEIGHT - 4; y++) {
+    for (int32_t x = 4; x < UI_WIDTH - 4; x++) {
+      total++;
+      light += ((pixelAt(x, y) >> 5) & 63) > 40 ? 1 : 0;
+    }
+  }
+  EXPECT_LT(light, total / 20); // only the letters
+  EXPECT_GT(light, total / 200);
+
+  // The special keys also show that they are pressed
+  constexpr int32_t KEY_X = 30;
+  constexpr int32_t KEY_Y = 320;
+  const uint16_t released = pixelAt(KEY_X, KEY_Y);
+  touchPoint = {panelX(KEY_X, KEY_Y), panelY(KEY_X, KEY_Y)};
+  touched = true;
+  run(200U);
+  EXPECT_NE(pixelAt(KEY_X, KEY_Y), released);
+  touched = false;
+  run(200U);
+  EXPECT_EQ(pixelAt(KEY_X, KEY_Y), released);
+  tap("Cancel");
+}
+
 TEST_F(PatternUiTest, test_side_where_the_job_starts) {
   uiUpdate(ribberJob(DisplayView::findCarriage, 0U, false));
   EXPECT_TRUE(isShown("Start at the left side with yarn B, outside the turn mark."));

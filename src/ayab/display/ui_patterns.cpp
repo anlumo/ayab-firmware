@@ -127,6 +127,10 @@ static void askForName(const std::string &name, void (*confirmed)(const std::str
   lv_obj_set_style_bg_color(keyboard, lv_color_hex(COLOR_NEEDLE_IDLE),
                             static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_PRESSED);
   lv_obj_set_style_text_color(keyboard, lv_color_hex(COLOR_TEXT), LV_PART_ITEMS);
+  // The special keys always have the state "checked", which is white in the default theme
+  constexpr auto SPECIAL_KEYS = static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_CHECKED;
+  lv_obj_set_style_bg_color(keyboard, lv_color_hex(0x182127U), SPECIAL_KEYS);
+  lv_obj_set_style_text_color(keyboard, lv_color_hex(COLOR_TEXT), SPECIAL_KEYS);
   lv_keyboard_set_textarea(keyboard, s_nameText);
   lv_obj_add_event_cb(keyboard, confirmName, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(keyboard, [](lv_event_t *) { closeDialog(s_nameDialog); }, LV_EVENT_CANCEL, nullptr);

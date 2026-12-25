@@ -212,9 +212,9 @@ static ViewText viewText(DisplayView view) {
   case DisplayView::waitingForLine:
     return {"Stop", COLOR_BAD, "The computer has not sent the next row. Check the USB cable and the AYAB app."};
   case DisplayView::lastPass:
-    return {"Pattern complete", COLOR_ATTENTION, "Move the carriage across once more to finish."};
+    return {"Pattern complete", COLOR_ATTENTION, "Move across once more to finish."};
   case DisplayView::finished:
-    return {"Finished", COLOR_GOOD, "Start the next pattern in the AYAB app, or choose a stored one."};
+    return {"Finished", COLOR_GOOD, "Start the next pattern here or in the AYAB app."};
   default:
     return {"Error", COLOR_BAD, "Check the AYAB app."};
   }

@@ -57,7 +57,17 @@ The first build downloads several gigabytes of tools.
 
 A Waveshare 8.8-DSI-TOUCH-A display is optional. Connect it to the DSI socket and the 5V supply of the module. It shows what to do next, the current row, the selected needles and the position of the carriage. The hardware test and the stored patterns can be used with the touch screen when the computer is not knitting.
 
-![Screens of the display](doc/display.png)
+The screenshots are from the tests, with invented data.
+
+![Start screen](doc/display/idle.png)
+
+![Move the carriage to start](doc/display/find_carriage.png)
+
+![Knitting a pattern](doc/display/knitting.png)
+
+![Finished](doc/display/finished.png)
+
+![Hardware test](doc/display/test.png)
 
 If the picture is upside down, change `UI_ROTATION` in `src/ayab/display/ui.h`.
 
@@ -65,7 +75,9 @@ If the picture is upside down, change `UI_ROTATION` in `src/ayab/display/ui.h`.
 
 The board can also knit patterns without the computer. Tap *Patterns* on the display.
 
-![Screens for stored patterns](doc/patterns.png)
+![Ready-made patterns](doc/display/patterns.png)
+
+![Settings for knitting a pattern](doc/display/pattern.png)
 
 - There are ready-made patterns for two colors, tuck and slip. They cannot be changed, but *Edit* and *Save* create a copy.
 - Own patterns can have up to 200 stitches and 1000 rows. The dark stitches in the editor are repeats, so that you can see how the edges fit together. The first row is at the bottom.
@@ -73,10 +85,25 @@ The board can also knit patterns without the computer. Tap *Patterns* on the dis
 - The preview beside the settings shows what is going to be selected on the needle bed. *Image: purl side* is the same as the normal setting of the AYAB app, *Image: knit side* mirrors the pattern.
 - After *Stop*, the pattern can be continued with the same row. If the power fails, enter the row at *Start at row*.
 - While a stored pattern is being knitted, the board refuses requests from the computer.
+- The patterns are saved in the flash memory, as images in the PBM format.
+
+The editor shows a part of the pattern, the orange frame marks its position. *Zoom* shows more stitches at once.
+
+![Editor](doc/display/editor.png)
+
+![Editor, zoomed out](doc/display/editor_zoom.png)
+
+![Name of a pattern](doc/display/editor_name.png)
 
 ##### Two colors with the ribber
 
 With *With ribber*, a two-color pattern is knitted as double bed jacquard, like *Ribber: Classic* with two colors in the AYAB app. There are no floats, because the ribber knits the yarn that is not needed in the front. The firmware does not control the ribber or the color changer, for example KR-830, KR-850 and KRC-830.
+
+![Settings with the ribber](doc/display/pattern_ribber.png)
+
+![The yarn has to be changed](doc/display/ribber_change.png)
+
+![Knitting with the ribber](doc/display/ribber_knitting.png)
 
 - Yarn A knits the empty stitches of the pattern, yarn B the drawn ones.
 - Each row needs two passes of the carriage. The yarn is changed after every second pass, always at the left side, where the color changer is. The display shows which yarn is needed.
@@ -84,8 +111,6 @@ With *With ribber*, a two-color pattern is knitted as double bed jacquard, like 
 - Settings of the carriages: KC and both part buttons on the main carriage, lili on the ribber carriage. The ribber needs an even number of needles. See [Double Bed Jacquard](https://manual.ayab-knitting.com/0.95/how_to_knit/dbj_2-color/) in the AYAB manual.
 
 Patterns with more than two colors still need the computer.
-
-The patterns are saved in the flash memory, as images in the PBM format.
 
 ##### Tests
 
