@@ -171,6 +171,7 @@ add_executable(${PROJECT_NAME}_esp32p4
     ${PROJECT_SOURCE_DIR}/test_esp32p4.cpp
     ${PROJECT_SOURCE_DIR}/test_esp32p4_patterns.cpp
     ${PROJECT_SOURCE_DIR}/test_esp32p4_session.cpp
+    ${PROJECT_SOURCE_DIR}/test_pattern_fabric.cpp
 
     ${SOURCE_DIRECTORY}/beeper.cpp
     ${SOURCE_DIRECTORY}/global_beeper.cpp
@@ -185,6 +186,7 @@ add_executable(${PROJECT_NAME}_esp32p4
     ${SOURCE_DIRECTORY}/knitter.cpp
     ${SOURCE_DIRECTORY}/global_knitter.cpp
     ${SOURCE_DIRECTORY}/patterns/editor.cpp
+    ${SOURCE_DIRECTORY}/patterns/fabric.cpp
     ${SOURCE_DIRECTORY}/patterns/job.cpp
     ${SOURCE_DIRECTORY}/patterns/library.cpp
     ${SOURCE_DIRECTORY}/patterns/pattern.cpp
@@ -227,10 +229,12 @@ if(DISPLAY_TESTS)
         ${PROJECT_SOURCE_DIR}/test_display_ui.cpp
         ${PROJECT_SOURCE_DIR}/test_pattern_card.cpp
         ${SOURCE_DIRECTORY}/display/ui.cpp
+        ${SOURCE_DIRECTORY}/display/ui_fabric.cpp
         ${SOURCE_DIRECTORY}/display/ui_patterns.cpp
         ${SOURCE_DIRECTORY}/display/ui_widgets.cpp
         ${SOURCE_DIRECTORY}/patterns/card.cpp
         ${SOURCE_DIRECTORY}/patterns/editor.cpp
+        ${SOURCE_DIRECTORY}/patterns/fabric.cpp
         ${SOURCE_DIRECTORY}/patterns/image.cpp
         ${SOURCE_DIRECTORY}/patterns/library.cpp
         ${SOURCE_DIRECTORY}/patterns/pattern.cpp

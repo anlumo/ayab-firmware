@@ -360,6 +360,7 @@ protected:
     std::remove((directory + "/9.pbm").c_str());
     std::remove((directory + "/notes.txt").c_str());
     std::remove((directory + "/settings.txt").c_str());
+    std::remove((directory + "/yarns.txt").c_str());
     EXPECT_EQ(std::remove(directory.c_str()), 0) << "files left in " << directory;
   }
 
@@ -481,6 +482,21 @@ TEST_F(PatternStoreTest, test_settings) {
   }
   EXPECT_EQ(loaded.lastNeedle, 99U);
   EXPECT_TRUE(savedNames().empty()); // not a pattern
+}
+
+TEST_F(PatternStoreTest, test_yarns) {
+  PatternStore store(directory);
+  YarnColors loaded = {1U, 2U};
+  EXPECT_FALSE(store.loadYarns(&loaded));
+  EXPECT_TRUE(store.saveYarns({0xF4EFE4U, 0x00000AU}));
+  EXPECT_TRUE(PatternStore(directory).loadYarns(&loaded));
+  EXPECT_EQ(loaded.background, 0xF4EFE4U);
+  EXPECT_EQ(loaded.pattern, 0x00000AU);
+  for (const char *damaged : {"", "x", "F4EFE4", "F4EFE4 1000000", "1000000 F4EFE4"}) {
+    writeFile("yarns.txt", damaged);
+    EXPECT_FALSE(store.loadYarns(&loaded)) << damaged;
+  }
+  EXPECT_EQ(loaded.background, 0xF4EFE4U);
 }
 
 // Checks

@@ -41,6 +41,12 @@ struct JobSettings {
   bool secondPass;   // only with `ribber`: `startRow` has got its first color already
 };
 
+/// Only for the preview, 0xRRGGBB
+struct YarnColors {
+  uint32_t background; // yarn A
+  uint32_t pattern;    // yarn B
+};
+
 struct KnitRequest {
   Pattern pattern;
   JobSettings settings;

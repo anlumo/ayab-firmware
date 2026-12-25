@@ -259,6 +259,27 @@ bool PatternStore::loadSettings(JobSettings *settings) const {
   return true;
 }
 
+bool PatternStore::saveYarns(const YarnColors &yarns) {
+  char text[32];
+  const int size = snprintf(text, sizeof(text), "%06lX %06lX\n", static_cast<unsigned long>(yarns.background),
+                            static_cast<unsigned long>(yarns.pattern));
+  return replaceFile(m_directory + "/yarns.txt", {text, text + size});
+}
+
+bool PatternStore::loadYarns(YarnColors *yarns) const {
+  constexpr unsigned long MAX_COLOR = 0xFFFFFFU;
+  std::vector<uint8_t> file = readFile(m_directory + "/yarns.txt");
+  file.push_back('\0');
+  unsigned long background;
+  unsigned long pattern;
+  if (sscanf(reinterpret_cast<const char *>(file.data()), "%lx %lx", &background, &pattern) != 2 ||
+      background > MAX_COLOR || pattern > MAX_COLOR) {
+    return false;
+  }
+  *yarns = {static_cast<uint32_t>(background), static_cast<uint32_t>(pattern)};
+  return true;
+}
+
 bool PatternStore::remove(uint16_t id) {
   if (find(id) == nullptr || std::remove(path(id).c_str()) != 0) {
     return false;

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <display/ui.h>
+#include <display/ui_fabric.h>
 #include <patterns/card.h>
 #include <patterns/editor.h>
 #include <patterns/library.h>
@@ -960,6 +961,152 @@ TEST_F(PatternUiTest, test_saving_fails) {
   EXPECT_EQ(countStitches(saved()), 1); // the changes are still there
 }
 
+// Preview of the knitted piece
+
+/// Part of the fabric with mostly this color, in percent
+static int fabricShare(bool (*isColor)(int red, int green, int blue)) {
+  run(100U);
+  int count = 0;
+  for (int32_t y = 0; y < UI_HEIGHT; y++) {
+    for (int32_t x = 0; x < FABRIC_WIDTH; x++) {
+      const uint16_t pixel = pixelAt(x, y);
+      count += isColor((pixel >> 11) * 2, (pixel >> 5) & 63, (pixel & 31) * 2) ? 1 : 0;
+    }
+  }
+  return count * 100 / (UI_HEIGHT * FABRIC_WIDTH);
+}
+
+static bool isRed(int red, int green, int blue) { return red > 2 * green && red > 2 * blue; }
+static bool isYellow(int red, int green, int blue) { return red > 2 * blue && green > 2 * blue; }
+
+static void chooseYarn(int yarn, int color) {
+  click(YARN_X + color % YARN_COLUMNS * (YARN_BUTTON_WIDTH + YARN_GAP) + YARN_BUTTON_WIDTH / 2,
+        YARN_Y[yarn] + color / YARN_COLUMNS * (YARN_BUTTON_HEIGHT + YARN_GAP) + YARN_BUTTON_HEIGHT / 2);
+}
+
+constexpr int RED = 4;
+constexpr int YELLOW = 6;
+
+static std::vector<uint16_t> pixelsAround(int32_t x, int32_t y) {
+  std::vector<uint16_t> pixels;
+  for (int32_t i = 0; i < 40 * 40; i++) {
+    pixels.push_back(pixelAt(x + i % 40, y + i / 40));
+  }
+  return pixels;
+}
+
+TEST_F(PatternUiTest, test_yarns_of_the_preview) {
+  tap("Patterns");
+  tap("Check"); // half of the stitches are drawn
+  tap("Show knitted");
+  EXPECT_TRUE(isShown("Knit side"));
+  EXPECT_EQ(fabricShare(isRed), 0);
+  chooseYarn(0, RED);
+  chooseYarn(1, YELLOW);
+  EXPECT_NEAR(fabricShare(isRed), 50, 5);
+  EXPECT_NEAR(fabricShare(isYellow), 50, 5);
+  tap("Back");
+  EXPECT_TRUE(isShown("Repeat across") || isShown("Once in the center"));
+
+  // They are kept
+  tap("Show knitted");
+  EXPECT_NEAR(fabricShare(isRed), 50, 5);
+  chooseYarn(0, YELLOW);
+  EXPECT_EQ(fabricShare(isRed), 0);
+  tap("Back");
+  YarnColors yarns = {};
+  EXPECT_TRUE(PatternStore(directory).loadYarns(&yarns));
+  EXPECT_EQ(yarns.background, yarns.pattern);
+  tap("Show knitted");
+  chooseYarn(0, 0); // like before
+  chooseYarn(1, 11);
+  tap("Back");
+}
+
+TEST_F(PatternUiTest, test_move_and_zoom_the_preview) {
+  tap("Patterns");
+  tap("Fir trees");
+  tap("Show knitted");
+  tap("Zoom"); // larger than the screen in both directions
+  run(100U);
+  const std::vector<uint16_t> before = pixelsAround(700, 200);
+  drag({700, 200}, {637, 233});
+  EXPECT_EQ(pixelsAround(637, 233), before);
+  EXPECT_NE(pixelsAround(700, 200), before);
+  drag({700, 200}, {763, 167});
+  EXPECT_EQ(pixelsAround(700, 200), before);
+
+  // The first row stays at the bottom
+  drag({700, 400}, {700, 100});
+  EXPECT_EQ(pixelsAround(700, 200), before);
+
+  tap("Zoom");
+  tap("Zoom");
+  tap("Zoom");
+  EXPECT_NE(pixelsAround(700, 200), std::vector<uint16_t>(40U * 40U, pixelAt(700, 200)));
+  tap("Back");
+}
+
+TEST_F(PatternUiTest, test_small_piece_is_in_the_center) {
+  store->save({0U, "Mine", Technique::twoColors, inverted(Pattern(20U, 20U))});
+  tap("Patterns");
+  tap("Mine");
+  const bool repeated = isShown("Repeat across");
+  if (repeated) {
+    tap("Repeat across");
+  }
+  step("Rows", "-", 200); // only one row is left
+  tap("Show knitted");
+  chooseYarn(1, RED);
+  EXPECT_TRUE(isRed((pixelAt(700, 240) >> 11) * 2, (pixelAt(700, 240) >> 5) & 63, (pixelAt(700, 240) & 31) * 2));
+  EXPECT_EQ(pixelAt(700, 100), pixelAt(700, 400)); // empty
+  chooseYarn(1, 11);
+  tap("Back");
+  if (repeated) {
+    tap("Once in the center");
+    tap("Knit"); // saves the settings
+  }
+}
+
+TEST_F(PatternUiTest, test_preview_is_only_for_two_colors) {
+  tap("Patterns");
+  tap("Tuck");
+  tap("Honeycomb");
+  EXPECT_FALSE(isShown("Show knitted"));
+  tap("Back");
+  tap("Slip");
+  tap("Blisters");
+  EXPECT_FALSE(isShown("Show knitted"));
+}
+
+TEST_F(PatternUiTest, test_the_pc_interrupts_the_preview) {
+  tap("Patterns");
+  tap("Hearts");
+  tap("Show knitted");
+  uiUpdate(job(DisplayView::knitting, 42U));
+  EXPECT_FALSE(isShown("Knit side"));
+  uiUpdate(job(DisplayView::finished, 42U));
+  EXPECT_TRUE(isShown("Knit side"));
+  tap("Back");
+  EXPECT_TRUE(isShown("Show knitted"));
+}
+
+TEST_F(PatternUiTest, test_preview_images) {
+  tap("Patterns");
+  tap("Star");
+  tap("Show knitted");
+  save("preview");
+  tap("Zoom");
+  save("preview_large");
+  tap("Zoom");
+  chooseYarn(0, RED);
+  chooseYarn(1, 0);
+  save("preview_small");
+  chooseYarn(0, 0);
+  chooseYarn(1, 11);
+  tap("Back");
+}
+
 class CardUiTest : public PatternUiTest {
 protected:
   void SetUp() override {
@@ -1306,6 +1453,7 @@ int main(int argc, char *argv[]) {
            [](const KnitRequest &request) { requests.push_back(request); }, store, &card);
   const int result = RUN_ALL_TESTS();
   std::remove((directory + "/settings.txt").c_str());
+  std::remove((directory + "/yarns.txt").c_str());
   rmdir(directory.c_str());
   rmdir(cardDirectory.c_str());
   return result;

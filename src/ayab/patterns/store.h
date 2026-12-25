@@ -71,6 +71,9 @@ public:
   bool saveSettings(const JobSettings &settings);
   /// \return `false` if there are no valid ones. `settings` does not change then.
   bool loadSettings(JobSettings *settings) const;
+  bool saveYarns(const YarnColors &yarns);
+  /// \return `false` if there are no valid ones. `yarns` does not change then.
+  bool loadYarns(YarnColors *yarns) const;
 
 private:
   bool replaceFile(const std::string &path, const std::vector<uint8_t> &content) const;

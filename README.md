@@ -87,6 +87,19 @@ The board can also knit patterns without the computer. Tap *Patterns* on the dis
 - While a stored pattern is being knitted, the board refuses requests from the computer.
 - The patterns are saved in the flash memory, as images in the PBM format.
 
+##### Preview of the knitted piece
+
+*Show knitted* shows how a two-color pattern looks after knitting, with the needles and rows from the settings.
+
+![Preview of the knitted piece](doc/display/preview.png)
+
+- It is the knit side. The purl side faces you while you are knitting, so the preview is mirrored compared to the needles. Letters have to be readable here, otherwise change *Image: purl side* to *Image: knit side*.
+- Choose the colors of yarn A (background) and yarn B (pattern) at the right. They are only used for the preview.
+- Move the piece with a finger, and use *Zoom* to see more or less of it.
+- The stitches have the usual proportions of plain knitting, 5 stitches are as wide as 7 rows are high. The real proportions depend on the yarn and the tension.
+
+There is no preview for tuck and slip patterns yet.
+
 ##### Patterns on an SD card
 
 Tap *SD card* to use images on a card in the microSD slot of the module.
