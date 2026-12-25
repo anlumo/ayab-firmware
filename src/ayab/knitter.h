@@ -148,7 +148,7 @@ private:
   bool m_continuousReportingEnabled;
 
   // current machine state
-  uint8_t m_position;
+  Position_t m_position;
   Direction_t m_direction;
   Direction_t m_hallActive;
   BeltShift_t m_beltShift;
@@ -158,7 +158,7 @@ private:
   uint8_t m_currentLineNumber;
   bool m_lastLineFlag;
 
-  uint8_t m_sOldPosition;
+  Position_t m_sOldPosition;
   bool m_firstRun;
   bool m_workedOnLine;
   Direction_t m_lastHall;
@@ -168,7 +168,7 @@ private:
 
   // resulting needle data
   uint8_t m_solenoidToSet;
-  uint8_t m_pixelToSet;
+  Position_t m_pixelToSet;
 
 #if AYAB_TESTS
   // Note: ideally tests would only rely on the public interface.

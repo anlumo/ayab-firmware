@@ -100,7 +100,7 @@ void Encoders::init(Machine_t machineType) {
 /*!
  * \brief Get position member.
  */
-uint8_t Encoders::getPosition() {
+Position_t Encoders::getPosition() {
   return m_position;
 }
 

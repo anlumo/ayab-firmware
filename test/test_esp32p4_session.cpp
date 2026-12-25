@@ -72,6 +72,63 @@ TEST_F(Esp32P4SessionTest, test_reqInit_with_wrong_checksum_does_not_stop_the_jo
   EXPECT_EQ(GlobalKnitter::getMachineType(), Machine_t::Kh930);
 }
 
+// The carriage moves far out of the needle bed, for example into a color changer
+struct Overshoot {
+  Machine_t machine;
+  uint8_t startNeedle;
+  uint8_t stopNeedle;
+  int left; // needles beyond the end of the needle bed
+  int right;
+};
+
+class Esp32P4OvershootTest : public Esp32P4SessionTest, public WithParamInterface<Overshoot> {
+protected:
+  static constexpr int PASSES = 9;
+
+  /// \return Solenoids at every needle of the needle bed
+  std::vector<uint16_t> knit(int left, int right) {
+    const Overshoot &job = GetParam();
+    lastNeedle = NUM_NEEDLES[static_cast<uint8_t>(job.machine)] - 1;
+    reqInit(job.machine);
+    carriageNeedle = -20;
+    moveTo(3);
+    moveTo(-20);
+    receive(AYAB_API::reqStart, {job.startNeedle, job.stopNeedle, 0U});
+    loop();
+    uint8_t lines = 0U;
+    std::vector<uint16_t> solenoids;
+    afterStep = [&] {
+      if (GlobalKnitter::getJob().lineRequested) {
+        sendLine(GlobalKnitter::getJob().lineNumber, 0U, false, static_cast<uint8_t>(37U * lines + 11U));
+        lines++;
+      }
+      if (carriageNeedle >= 0 && carriageNeedle <= lastNeedle) {
+        solenoids.push_back(GlobalSolenoids::getSolenoids());
+      }
+    };
+    for (int pass = 1; pass <= PASSES; pass++) {
+      moveTo(pass % 2 == 1 ? lastNeedle + right : -left);
+      EXPECT_EQ(lines, pass + 1) << "pass " << pass; // the next line has been requested
+      EXPECT_EQ(status().carriageNeedle, carriageNeedle);
+    }
+    afterStep = nullptr;
+    return solenoids;
+  }
+};
+
+constexpr int Esp32P4OvershootTest::PASSES;
+
+TEST_P(Esp32P4OvershootTest, test_no_line_is_skipped) {
+  const std::vector<uint16_t> expected = knit(28, 28); // just far enough to finish the line
+  EXPECT_EQ(knit(GetParam().left, GetParam().right), expected);
+}
+
+INSTANTIATE_TEST_SUITE_P(Distances, Esp32P4OvershootTest,
+                         Values(Overshoot{Machine_t::Kh910, 0U, 199U, 35, 35}, Overshoot{Machine_t::Kh910, 0U, 199U, 50, 28},
+                                Overshoot{Machine_t::Kh910, 0U, 199U, 120, 28}, Overshoot{Machine_t::Kh910, 0U, 199U, 28, 120},
+                                Overshoot{Machine_t::Kh910, 50U, 149U, 120, 120}, Overshoot{Machine_t::Kh930, 0U, 199U, 120, 120},
+                                Overshoot{Machine_t::Kh270, 0U, 111U, 120, 120}));
+
 // Display
 
 using Esp32P4DisplayTest = Esp32P4SessionTest;

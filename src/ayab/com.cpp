@@ -271,7 +271,7 @@ void Com::h_reqInit(const uint8_t *buffer, size_t size) {
     return;
   }
 
-  memset(lineBuffer, 0xFF, LINE_BUFFER_SIZE);
+  memset(lineBuffer, 0xFF, MAX_LINE_BUFFER_LEN);
 
 #ifdef ARDUINO_AYAB_ESP32P4
   // Opening the serial port resets the Arduino Uno, but not this board. So the
@@ -308,7 +308,7 @@ void Com::h_reqStart(const uint8_t *buffer, size_t size) {
   }
 
   GlobalBeeper::init(beeperEnabled);
-  memset(lineBuffer, 0xFF, LINE_BUFFER_SIZE);
+  memset(lineBuffer, 0xFF, MAX_LINE_BUFFER_LEN);
 
   // Note (August 2020): the return value of this function has changed.
   // Previously, it returned `true` for success and `false` for failure.

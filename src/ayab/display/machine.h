@@ -50,7 +50,7 @@ struct MachineSample {
   Machine_t machine;
   Carriage_t carriage;
   Direction_t direction;
-  uint8_t position;
+  Position_t position;
   uint8_t startNeedle;
   uint8_t stopNeedle;
   uint8_t lineNumber; // last line requested from the PC, modulo 256

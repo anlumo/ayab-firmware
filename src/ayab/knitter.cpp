@@ -284,9 +284,14 @@ void Knitter::knit() {
   // these even outside of the working needles.
   // find the right byte from the currentLine array,
   // then read the appropriate Pixel(/Bit) for the current needle to set
+#ifdef ARDUINO_AYAB_ESP32P4
+  const bool onNeedleBed = m_pixelToSet >= 0 && m_pixelToSet < NUM_NEEDLES[static_cast<uint8_t>(m_machineType)];
+  const bool pixelValue = !onNeedleBed || bitRead(m_lineBuffer[m_pixelToSet >> 3], m_pixelToSet & 0x07);
+#else
   uint8_t currentByte = m_pixelToSet >> 3;
   bool pixelValue =
       bitRead(m_lineBuffer[currentByte], m_pixelToSet & 0x07);
+#endif
   // write Pixel state to the appropriate needle
   GlobalSolenoids::setSolenoid(m_solenoidToSet, pixelValue);
 
@@ -317,7 +322,7 @@ void Knitter::knit() {
  * \param error Error state (0 = success, other values = error).
  */
 void Knitter::indState(Err_t error) {
-  GlobalCom::send_indState(m_carriage, m_position, error);
+  GlobalCom::send_indState(m_carriage, static_cast<uint8_t>(m_position), error);
 }
 
 /*!
@@ -459,16 +464,23 @@ bool Knitter::calculatePixelAndSolenoid() {
   // have positions that cause an 8-bit overflow.
   int pixelToSet = (int)m_position - startOffset;
 
+#ifdef ARDUINO_AYAB_ESP32P4
+  // The end of the line is only detected correctly with the real value
+  m_pixelToSet = pixelToSet;
+#endif
+
   if (pixelToSet < 0) {
     pixelToSet += Machine_t::Kh270 == m_machineType ? 252 : 256;
   }
 
+#ifndef ARDUINO_AYAB_ESP32P4
   m_pixelToSet = pixelToSet;
+#endif
 
   if (!beltShift) {
-    m_solenoidToSet = (m_pixelToSet + bulkyOffset) % SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)];
+    m_solenoidToSet = (pixelToSet + bulkyOffset) % SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)];
   } else {
-    m_solenoidToSet = (m_pixelToSet + HALF_SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)]) % SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)];
+    m_solenoidToSet = (pixelToSet + HALF_SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)]) % SOLENOIDS_NUM[static_cast<uint8_t>(m_machineType)];
   }
 
   // The 270 has 12 solenoids but they get shifted over 3 bits

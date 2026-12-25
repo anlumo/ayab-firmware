@@ -58,6 +58,14 @@ using Machine_t = enum MachineType;
 enum class BeltShift : unsigned char { Unknown, Regular, Shifted, Lace_Regular, Lace_Shifted };
 using BeltShift_t = enum BeltShift;
 
+#ifdef ARDUINO_AYAB_ESP32P4
+// Can be negative or above 255, because the carriage can leave the needle bed,
+// for example into a color changer
+using Position_t = int16_t;
+#else
+using Position_t = uint8_t;
+#endif
+
 // Machine constants
 
 constexpr uint8_t NUM_NEEDLES[NUM_MACHINES] = {200U, 200U, 112U};
@@ -146,7 +154,7 @@ public:
   virtual Carriage_t getCarriage() = 0;
   virtual Direction_t getDirection() = 0;
   virtual Direction_t getHallActive() = 0;
-  virtual uint8_t getPosition() = 0;
+  virtual Position_t getPosition() = 0;
 };
 
 // Container class for the static methods for the encoders.
@@ -171,7 +179,7 @@ public:
   static Carriage_t getCarriage();
   static Direction_t getDirection();
   static Direction_t getHallActive();
-  static uint8_t getPosition();
+  static Position_t getPosition();
 };
 
 class Encoders : public EncodersInterface {
@@ -186,7 +194,7 @@ public:
   Carriage_t getCarriage() final;
   Direction_t getDirection() final;
   Direction_t getHallActive() final;
-  uint8_t getPosition() final;
+  Position_t getPosition() final;
 
 private:
   Machine_t m_machineType;
@@ -197,7 +205,7 @@ private:
   volatile Carriage_t m_previousDetectedCarriageRight;
   volatile Direction_t m_direction;
   volatile Direction_t m_hallActive;
-  volatile uint8_t m_position;
+  volatile Position_t m_position;
   volatile bool m_oldState;
   volatile bool m_passedLeft;
   volatile bool m_passedRight;

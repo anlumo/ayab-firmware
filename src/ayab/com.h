@@ -44,12 +44,6 @@ constexpr uint8_t API_VERSION = 6U;
 constexpr uint32_t SERIAL_BAUDRATE = 115200U;
 
 constexpr uint8_t MAX_LINE_BUFFER_LEN = 25U;
-#ifdef ARDUINO_AYAB_ESP32P4
-// `Knitter` also reads the needles outside of the needle bed, up to number 255
-constexpr uint8_t LINE_BUFFER_SIZE = 32U;
-#else
-constexpr uint8_t LINE_BUFFER_SIZE = MAX_LINE_BUFFER_LEN;
-#endif
 constexpr uint8_t MAX_MSG_BUFFER_LEN = 64U;
 
 enum class AYAB_API : unsigned char {
@@ -152,7 +146,7 @@ public:
 
 private:
   PacketSerial_<SLIP, SLIP::END, MAX_MSG_BUFFER_LEN> m_packetSerial;
-  uint8_t lineBuffer[LINE_BUFFER_SIZE] = {0};
+  uint8_t lineBuffer[MAX_LINE_BUFFER_LEN] = {0};
   uint8_t msgBuffer[MAX_MSG_BUFFER_LEN] = {0};
 #ifdef ARDUINO_AYAB_ESP32P4
   uint8_t m_lineColor = 0U;

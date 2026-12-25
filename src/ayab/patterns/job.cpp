@@ -32,7 +32,7 @@
 static std::unique_ptr<const KnitRequest> s_request; // `nullptr` if there is no job
 static bool s_knitting = false;                      // the carriage has been found
 static uint32_t s_nextRow = 0U;
-static uint8_t s_line[LINE_BUFFER_SIZE];
+static uint8_t s_line[MAX_LINE_BUFFER_LEN];
 
 /*!
  * \brief Can a stored pattern be knitted now, or is the PC using the machine?

@@ -104,8 +104,8 @@ protected:
     carriageNeedle += direction == Direction_t::Right ? 1 : -1;
     // The knit carriage has a north pole, the sensors are at the first and the last needle
     hallLeft = carriageNeedle == 0 ? 2500 : 1500;
-    hallRight = carriageNeedle == 199 ? 2500 : 1500;
-    pins[EOL_PIN_R_K] = carriageNeedle == 199 ? LOW : HIGH; // KH910
+    hallRight = carriageNeedle == lastNeedle ? 2500 : 1500;
+    pins[EOL_PIN_R_K] = carriageNeedle == lastNeedle ? LOW : HIGH; // KH910
     pins[ENC_PIN_A] = HIGH;
     pins[ENC_PIN_B] = direction == Direction_t::Right ? HIGH : LOW;
     GlobalKnitter::m_instance->isr();
@@ -144,7 +144,7 @@ protected:
 
   void sendLine(uint8_t lineNumber, uint8_t color = 0U, bool last = false, uint8_t pattern = 0x0FU) {
     std::vector<uint8_t> data = {lineNumber, color, static_cast<uint8_t>(last)};
-    data.insert(data.end(), 25, pattern);
+    data.insert(data.end(), LINE_BUFFER_LEN[static_cast<uint8_t>(GlobalKnitter::getMachineType())], pattern);
     receive(AYAB_API::cnfLine, data);
   }
 
@@ -158,6 +158,7 @@ protected:
   int hallLeft = 1500; // mV
   int hallRight = 1500; // mV
   int carriageNeedle = 0;
+  int lastNeedle = 199; // position of the right sensor
   DisplayModel model;
 
   std::function<void()> afterStep; // what the PC does
