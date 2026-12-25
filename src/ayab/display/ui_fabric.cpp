@@ -28,6 +28,7 @@
 #include <memory>
 
 #include "../patterns/fabric.h"
+#include "../patterns/texture.h"
 #include "ui.h"
 #include "ui_widgets.h"
 
@@ -63,9 +64,11 @@ static lv_obj_t *s_screen;
 static lv_obj_t *s_image;
 static lv_image_dsc_t s_descriptor = {};
 static std::vector<uint16_t> s_pixels;
+static lv_obj_t *s_side;
+static lv_obj_t *s_yarnLabels[2];
 static lv_obj_t *s_yarnButtons[2][NUM_YARNS];
 
-static std::unique_ptr<const Fabric> s_fabric;
+static std::unique_ptr<Fabric> s_fabric;
 static size_t s_zoom = 0U;
 static int32_t s_left = 0;
 static int32_t s_bottom = 0;
@@ -144,8 +147,8 @@ static void onBack(lv_event_t *) {
   s_back();
 }
 
-static void createYarnButtons(int32_t yarn, const char *caption) {
-  createLabel(s_screen, FONT_SMALL, YARN_X, YARN_Y[yarn] - 38, caption);
+static void createYarnButtons(int32_t yarn) {
+  s_yarnLabels[yarn] = createLabel(s_screen, FONT_SMALL, YARN_X, YARN_Y[yarn] - 38, "Yarn B");
   for (int32_t i = 0; i < NUM_YARNS; i++) {
     lv_obj_t *button = createButton(s_screen, YARN_X + i % YARN_COLUMNS * (YARN_BUTTON_WIDTH + YARN_GAP),
                                     YARN_Y[yarn] + i / YARN_COLUMNS * (YARN_BUTTON_HEIGHT + YARN_GAP),
@@ -184,22 +187,34 @@ void fabricCreate(PatternStore *store, void (*back)()) {
     lv_obj_add_event_cb(s_image, onDrag, code, nullptr);
   }
 
-  createYarnButtons(0, "Yarn A");
-  createYarnButtons(1, "Yarn B");
+  createYarnButtons(0);
+  createYarnButtons(1);
   constexpr int32_t PANEL_WIDTH = YARN_COLUMNS * (YARN_BUTTON_WIDTH + YARN_GAP) - YARN_GAP;
-  lv_obj_t *side = createLabel(s_screen, FONT_SMALL, YARN_X + PANEL_WIDTH / 2, YARN_Y[0] - 38, "Knit side");
-  lv_obj_set_width(side, PANEL_WIDTH / 2);
-  lv_obj_set_style_text_align(side, LV_TEXT_ALIGN_RIGHT, 0);
-  setTextColor(side, COLOR_MUTED);
+  s_side = createLabel(s_screen, FONT_SMALL, YARN_X + PANEL_WIDTH / 2, YARN_Y[0] - 38);
+  lv_obj_set_width(s_side, PANEL_WIDTH / 2);
+  lv_obj_set_style_text_align(s_side, LV_TEXT_ALIGN_RIGHT, 0);
+  setTextColor(s_side, COLOR_MUTED);
 
   constexpr int32_t BUTTON_WIDTH = (PANEL_WIDTH - YARN_GAP) / 2;
   createButton(s_screen, YARN_X, 380, BUTTON_WIDTH, 84, "Zoom", FONT_MEDIUM, onZoom);
   createButton(s_screen, YARN_X + BUTTON_WIDTH + YARN_GAP, 380, BUTTON_WIDTH, 84, "Back", FONT_MEDIUM, onBack);
 }
 
-lv_obj_t *fabricOpen(const KnitRequest &request) {
-  s_fabric.reset(new Fabric(request));
-  s_zoom = 0U;
+lv_obj_t *fabricOpen(const KnitRequest &request, Technique technique) {
+  // The side that is usually worn
+  const bool twoColors = technique == Technique::twoColors;
+  if (twoColors) {
+    s_fabric.reset(new ColorFabric(request));
+  } else {
+    s_fabric.reset(new TextureFabric(request, technique));
+  }
+  setText(s_side, twoColors ? "Knit side" : "Purl side");
+  setText(s_yarnLabels[0], twoColors ? "Yarn A" : "Yarn");
+  setVisible(s_yarnLabels[1], twoColors);
+  for (lv_obj_t *button : s_yarnButtons[1]) {
+    setVisible(button, twoColors);
+  }
+  s_zoom = twoColors ? 0U : 1U; // the texture needs larger stitches
   setPosition((s_fabric->width(ZOOMS[s_zoom].width) - FABRIC_WIDTH) / 2, 0); // the first row
   updateYarnButtons();
   drawFabric();

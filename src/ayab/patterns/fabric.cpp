@@ -41,19 +41,19 @@ struct StitchPixel {
 
 static int32_t divideDown(int32_t a, int32_t b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }
 
-static uint16_t toRgb565(uint32_t red, uint32_t green, uint32_t blue) {
-  return static_cast<uint16_t>(((red >> 3U) << 11U) | ((green >> 2U) << 5U) | (blue >> 3U));
+uint16_t toRgb565(uint32_t color) {
+  return static_cast<uint16_t>(((color >> 19U) << 11U) | (((color >> 10U) & 63U) << 5U) | ((color >> 3U) & 31U));
 }
 
-/// \param light 0 = in the gap between two stitches, 256 = on the top of the yarn.
-static uint16_t shade(uint32_t color, uint32_t light) {
-  uint32_t channels[3] = {color >> 16U, (color >> 8U) & 0xFFU, color & 0xFFU};
-  for (uint32_t &channel : channels) {
-    // Gaps are darker, and the top has a reflection, which is needed for black yarn
-    channel = channel * (128U + light / 2U) / 256U;
-    channel += (255U - channel) * (light > 128U ? light - 128U : 0U) / 1024U;
+uint16_t yarnColor(uint32_t color, uint32_t light) {
+  constexpr uint32_t REFLECTION = 192U; // needed for black yarn
+  uint32_t result = 0U;
+  for (uint32_t shift : {16U, 8U, 0U}) {
+    uint32_t channel = ((color >> shift) & 0xFFU) * light / 256U;
+    channel += (255U - channel) * (light > REFLECTION ? light - REFLECTION : 0U) / 512U;
+    result |= channel << shift;
   }
-  return toRgb565(channels[0], channels[1], channels[2]);
+  return toRgb565(result);
 }
 
 /// \param x Position in the stitch, from the left
@@ -71,18 +71,15 @@ static StitchPixel stitchPixel(const FabricView &view, int32_t x, int32_t y) {
   if (8 * toEnd < range) {
     light = light / 2;
   }
-  return {row,
-          {shade(view.yarns.background, static_cast<uint32_t>(light)),
-           shade(view.yarns.pattern, static_cast<uint32_t>(light))}};
+  const auto brightness = static_cast<uint32_t>(128 + light / 2);
+  return {row, {yarnColor(view.yarns.background, brightness), yarnColor(view.yarns.pattern, brightness)}};
 }
 
-int32_t Fabric::width(int32_t stitchWidth) const { return columns() * stitchWidth; }
-
-int32_t Fabric::height(int32_t stitchHeight) const {
+int32_t ColorFabric::height(int32_t stitchHeight) const {
   return static_cast<int32_t>(m_request.settings.rows + 1U) * stitchHeight;
 }
 
-void Fabric::draw(const FabricView &view, uint16_t *pixels, int32_t width, int32_t height) const {
+void ColorFabric::draw(const FabricView &view, uint16_t *pixels, int32_t width, int32_t height) {
   std::vector<StitchPixel> stitch;
   stitch.reserve(static_cast<size_t>(view.stitchWidth * view.stitchHeight));
   for (int32_t y = 0; y < view.stitchHeight; y++) {
@@ -107,8 +104,7 @@ void Fabric::draw(const FabricView &view, uint16_t *pixels, int32_t width, int32
     }
   }
 
-  const uint16_t background =
-      toRgb565(view.background >> 16U, (view.background >> 8U) & 0xFFU, view.background & 0xFFU);
+  const uint16_t background = toRgb565(view.background);
   const int32_t start = std::min(width, std::max<int32_t>(0, -view.left));
   const int32_t end = std::max(start, std::min(width, numColumns * view.stitchWidth - view.left));
   for (int32_t line = 0; line < height; line++) {

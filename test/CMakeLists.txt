@@ -192,6 +192,7 @@ add_executable(${PROJECT_NAME}_esp32p4
     ${SOURCE_DIRECTORY}/patterns/pattern.cpp
     ${SOURCE_DIRECTORY}/patterns/request.cpp
     ${SOURCE_DIRECTORY}/patterns/store.cpp
+    ${SOURCE_DIRECTORY}/patterns/texture.cpp
     ${SOURCE_DIRECTORY}/solenoids.cpp
     ${SOURCE_DIRECTORY}/global_solenoids.cpp
     ${SOURCE_DIRECTORY}/tester.cpp
@@ -240,6 +241,7 @@ if(DISPLAY_TESTS)
         ${SOURCE_DIRECTORY}/patterns/pattern.cpp
         ${SOURCE_DIRECTORY}/patterns/request.cpp
         ${SOURCE_DIRECTORY}/patterns/store.cpp
+        ${SOURCE_DIRECTORY}/patterns/texture.cpp
         ${SOURCE_DIRECTORY}/display/font_row.c
         ${SOURCE_DIRECTORY}/display/font_title.c
     )

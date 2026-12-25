@@ -38,21 +38,36 @@ struct FabricView {
   uint32_t background;
 };
 
-/// A piece with two colors, seen from the knit side. The knitter sees the purl
-/// side, so it is mirrored compared to the needles.
+/// Color in the format RGB565
+uint16_t toRgb565(uint32_t color);
+/// \param light 256 = on the top of the yarn, less for the parts below.
+uint16_t yarnColor(uint32_t color, uint32_t light);
+
+/// A knitted piece
 class Fabric {
 public:
   explicit Fabric(const KnitRequest &request) : m_request(request) {}
+  virtual ~Fabric() = default;
 
-  int32_t width(int32_t stitchWidth) const;
-  int32_t height(int32_t stitchHeight) const;
+  int32_t width(int32_t stitchWidth) const { return columns() * stitchWidth; }
+  virtual int32_t height(int32_t stitchHeight) const = 0;
   /// \param pixels Result in the format RGB565, starts at the top left.
-  void draw(const FabricView &view, uint16_t *pixels, int32_t width, int32_t height) const;
+  virtual void draw(const FabricView &view, uint16_t *pixels, int32_t width, int32_t height) = 0;
 
-private:
+protected:
   int32_t columns() const { return m_request.settings.lastNeedle - m_request.settings.firstNeedle + 1; }
 
   KnitRequest m_request;
+};
+
+/// Two colors, seen from the knit side. The knitter sees the purl side, so it is
+/// mirrored compared to the needles.
+class ColorFabric : public Fabric {
+public:
+  using Fabric::Fabric;
+
+  int32_t height(int32_t stitchHeight) const override;
+  void draw(const FabricView &view, uint16_t *pixels, int32_t width, int32_t height) override;
 };
 
 #endif // ARDUINO_AYAB_ESP32P4

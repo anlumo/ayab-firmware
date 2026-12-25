@@ -532,7 +532,6 @@ constexpr int32_t PAGE_PITCH = Stepper::WIDTH + 20;
 
 static lv_obj_t *s_pageScreen;
 static std::unique_ptr<StitchImage> s_bedImage;
-static lv_obj_t *s_fabricButton;
 static lv_obj_t *s_name;
 static lv_obj_t *s_details;
 static lv_obj_t *s_note;
@@ -610,7 +609,6 @@ static void updatePage() {
   setButtonText(s_techniqueButton, techniqueName(s_current.technique));
   setButtonText(s_ribberButton, s_settings.ribber ? "With ribber" : "Single bed");
   setVisible(s_ribberButton, s_current.technique == Technique::twoColors);
-  setVisible(s_fabricButton, s_current.technique == Technique::twoColors);
   setVisible(s_techniqueButton, own || s_fromCard);
   setVisible(s_saveButton, s_fromCard);
   setVisible(s_renameButton, own);
@@ -720,8 +718,8 @@ static void createPageScreen() {
 
   constexpr int32_t ACTION_Y = 380;
   constexpr int32_t ACTION_HEIGHT = 84;
-  s_fabricButton = createButton(s_pageScreen, 24, ACTION_Y, BED_IMAGE_WIDTH, ACTION_HEIGHT, "Show knitted", FONT_MEDIUM,
-                                [](lv_event_t *) { show(fabricOpen({s_current.pattern, s_settings})); });
+  createButton(s_pageScreen, 24, ACTION_Y, BED_IMAGE_WIDTH, ACTION_HEIGHT, "Show knitted", FONT_MEDIUM,
+               [](lv_event_t *) { show(fabricOpen({s_current.pattern, s_settings}, s_current.technique)); });
   setButtonActive(
       createButton(s_pageScreen, PAGE_X, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT, "Knit", FONT_MEDIUM, onKnit), true);
   createButton(s_pageScreen, PAGE_X + PAGE_PITCH, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT, "Edit", FONT_MEDIUM,

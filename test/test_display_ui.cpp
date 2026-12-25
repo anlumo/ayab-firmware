@@ -1068,15 +1068,78 @@ TEST_F(PatternUiTest, test_small_piece_is_in_the_center) {
   }
 }
 
-TEST_F(PatternUiTest, test_preview_is_only_for_two_colors) {
+TEST_F(PatternUiTest, test_preview_of_a_texture) {
   tap("Patterns");
   tap("Tuck");
   tap("Honeycomb");
-  EXPECT_FALSE(isShown("Show knitted"));
+  tap("Show knitted");
+  EXPECT_TRUE(isShown("Purl side"));
+  EXPECT_FALSE(isShown("Knit side"));
+  EXPECT_TRUE(isShown("Yarn")); // there is only one
+  EXPECT_FALSE(isShown("Yarn A"));
+  EXPECT_FALSE(isShown("Yarn B"));
+  chooseYarn(0, RED);
+  EXPECT_GT(fabricShare(isRed), 80);
+  chooseYarn(1, YELLOW); // there is no button
+  EXPECT_GT(fabricShare(isRed), 80);
+  const std::vector<uint16_t> tuck = pixelsAround(700, 200);
+  tap("Back");
+  EXPECT_TRUE(isShown("Honeycomb"));
+
+  // The technique can be changed for own patterns
+  store->save({0U, "Mine", Technique::slip, libraryPattern("Honeycomb")});
+  tap("Back");
+  tap("My patterns");
+  tap("Mine");
+  tap("Show knitted");
+  EXPECT_TRUE(isShown("Purl side"));
+  EXPECT_NE(pixelsAround(700, 200), tuck);
+  tap("Back");
+  tap("Slip");
+  EXPECT_TRUE(isShown("Two colors"));
+  tap("Show knitted");
+  EXPECT_TRUE(isShown("Knit side"));
+  EXPECT_FALSE(isShown("Purl side"));
+  EXPECT_TRUE(isShown("Yarn A"));
+  EXPECT_TRUE(isShown("Yarn B"));
+  EXPECT_EQ(fabricShare(isYellow), 0);
+  chooseYarn(1, YELLOW);
+  EXPECT_GT(fabricShare(isYellow), 20);
+  chooseYarn(0, 0);
+  chooseYarn(1, 11);
+  tap("Back");
+}
+
+TEST_F(PatternUiTest, test_texture_images) {
+  tap("Patterns");
+  tap("Tuck");
+  tap("Honeycomb");
+  save("pattern_tuck");
+  tap("Show knitted");
+  save("preview_tuck");
+  // It starts with the largest stitches: the pattern has 4 of them, with 28 pixels each
+  const std::vector<uint16_t> large = pixelsAround(700, 200);
+  EXPECT_EQ(pixelsAround(700 + 4 * 28, 200), large);
+  EXPECT_NE(pixelsAround(700 + 4 * 14, 200), large);
+  tap("Zoom");
+  save("preview_tuck_small");
+  tap("Zoom");
+  save("preview_tuck_medium");
+  EXPECT_NE(pixelsAround(700, 200), large);
+  tap("Zoom");
+  tap("Back");
+  tap("Show knitted");
+  EXPECT_EQ(pixelsAround(700, 200), large);
+  tap("Back");
   tap("Back");
   tap("Slip");
   tap("Blisters");
-  EXPECT_FALSE(isShown("Show knitted"));
+  tap("Show knitted");
+  chooseYarn(0, 2);
+  save("preview_black");
+  chooseYarn(0, 0);
+  save("preview_slip");
+  tap("Back");
 }
 
 TEST_F(PatternUiTest, test_the_pc_interrupts_the_preview) {

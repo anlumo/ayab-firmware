@@ -89,16 +89,19 @@ The board can also knit patterns without the computer. Tap *Patterns* on the dis
 
 ##### Preview of the knitted piece
 
-*Show knitted* shows how a two-color pattern looks after knitting, with the needles and rows from the settings.
+*Show knitted* shows how a pattern looks after knitting, with the needles and rows from the settings.
 
-![Preview of the knitted piece](doc/display/preview.png)
+![Preview of a two-color pattern](doc/display/preview.png)
 
-- It is the knit side. The purl side faces you while you are knitting, so the preview is mirrored compared to the needles. Letters have to be readable here, otherwise change *Image: purl side* to *Image: knit side*.
-- Choose the colors of yarn A (background) and yarn B (pattern) at the right. They are only used for the preview.
+![Preview of a tuck pattern](doc/display/preview_tuck.png)
+
+![Preview of a slip pattern](doc/display/preview_slip.png)
+
+- Two-color patterns are shown from the knit side. The purl side faces you while you are knitting, so the preview is mirrored compared to the needles. Letters have to be readable here, otherwise change *Image: purl side* to *Image: knit side*.
+- Tuck and slip patterns are shown from the purl side, where the texture is. This is an approximation: held stitches are drawn longer, and pull the rows around them together. The real fabric also changes its size, tuck patterns become wider and shorter.
+- Choose the colors of the yarns at the right. Yarn A is the background and yarn B the pattern. They are only used for the preview.
 - Move the piece with a finger, and use *Zoom* to see more or less of it.
 - The stitches have the usual proportions of plain knitting, 5 stitches are as wide as 7 rows are high. The real proportions depend on the yarn and the tension.
-
-There is no preview for tuck and slip patterns yet.
 
 ##### Patterns on an SD card
 

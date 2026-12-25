@@ -43,7 +43,7 @@ constexpr int32_t YARN_GAP = 10;
 /// \param back Called when the user leaves the screen.
 void fabricCreate(PatternStore *store, void (*back)());
 /// \return The screen to show.
-lv_obj_t *fabricOpen(const KnitRequest &request);
+lv_obj_t *fabricOpen(const KnitRequest &request, Technique technique);
 
 #endif // ARDUINO_AYAB_ESP32P4
 
