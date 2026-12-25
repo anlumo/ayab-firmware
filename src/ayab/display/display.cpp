@@ -25,12 +25,14 @@
 #include "display.h"
 
 #include <LittleFS.h>
+#include <SD_MMC.h>
 #include <esp_heap_caps.h>
 
 #include "machine.h"
 #include "model.h"
 #include "panel.h"
 #include "ui.h"
+#include "../patterns/card.h"
 #include "../patterns/job.h"
 #include "../patterns/store.h"
 
@@ -46,6 +48,7 @@ constexpr uint32_t SAMPLE_PERIOD = 20U; // ms
 constexpr UBaseType_t MAX_COMMANDS = 8U;
 
 constexpr char PATTERN_DIRECTORY[] = "/littlefs";
+constexpr char CARD_DIRECTORY[] = "/sdcard";
 
 // LVGL renders this many lines at once
 constexpr size_t BUFFER_LINES = 24U;
@@ -92,6 +95,15 @@ static PatternStore *openStore() {
   return &store;
 }
 
+/// The pins and the power supply of the card are defined by the board
+static bool mountCard() {
+  // Never format it. The slowest speed is enough for small images, and does not
+  // need the change to 1.8 V.
+  return SD_MMC.begin(CARD_DIRECTORY, false, false, SDMMC_FREQ_DEFAULT, 1U);
+}
+
+static void unmountCard() { SD_MMC.end(); }
+
 static bool initGraphics() {
   uint8_t *buffer = allocateBuffer();
   s_rotated = allocateBuffer();
@@ -107,7 +119,9 @@ static bool initGraphics() {
   lv_indev_t *touch = lv_indev_create();
   lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(touch, readTouch);
-  uiCreate([](const DisplayCommand &command) { xQueueSend(s_commands, &command, 0); }, startKnitting, openStore());
+  static CardReader card(CARD_DIRECTORY, mountCard, unmountCard);
+  uiCreate([](const DisplayCommand &command) { xQueueSend(s_commands, &command, 0); }, startKnitting, openStore(),
+           &card);
   return true;
 }
 

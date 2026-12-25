@@ -225,10 +225,13 @@ if(DISPLAY_TESTS)
 
     add_executable(${PROJECT_NAME}_display_ui
         ${PROJECT_SOURCE_DIR}/test_display_ui.cpp
+        ${PROJECT_SOURCE_DIR}/test_pattern_card.cpp
         ${SOURCE_DIRECTORY}/display/ui.cpp
         ${SOURCE_DIRECTORY}/display/ui_patterns.cpp
         ${SOURCE_DIRECTORY}/display/ui_widgets.cpp
+        ${SOURCE_DIRECTORY}/patterns/card.cpp
         ${SOURCE_DIRECTORY}/patterns/editor.cpp
+        ${SOURCE_DIRECTORY}/patterns/image.cpp
         ${SOURCE_DIRECTORY}/patterns/library.cpp
         ${SOURCE_DIRECTORY}/patterns/pattern.cpp
         ${SOURCE_DIRECTORY}/patterns/request.cpp
@@ -245,6 +248,7 @@ if(DISPLAY_TESTS)
         PRIVATE
         ${COMMON_DEFINES}
         ARDUINO_AYAB_ESP32P4
+        TEST_IMAGES="${PROJECT_SOURCE_DIR}/images"
     )
     target_link_libraries(${PROJECT_NAME}_display_ui
         lvgl

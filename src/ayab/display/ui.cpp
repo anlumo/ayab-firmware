@@ -453,10 +453,11 @@ static void showScreen() {
  * \param sendCommand Function that is called when a button is touched.
  * \param startKnitting Function that is called to knit a stored pattern.
  * \param store Patterns of the user.
+ * \param card SD card with more patterns.
  */
-void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store) {
+void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store, CardReader *card) {
   s_sendCommand = sendCommand;
-  patternsCreate(store, startKnitting, showScreen);
+  patternsCreate(store, card, startKnitting, showScreen);
   createMainScreen();
   createTestScreen();
   updateMainScreen(s_status, true);

@@ -43,7 +43,7 @@ using SendCommand = void (*)(const DisplayCommand &command);
 
 // An LVGL display has to exist before. Both must be called from the task that
 // runs `lv_timer_handler()`.
-void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store);
+void uiCreate(SendCommand sendCommand, StartKnitting startKnitting, PatternStore *store, CardReader *card);
 void uiUpdate(const DisplayStatus &status);
 
 lv_area_t uiRotate(lv_display_t *display, const lv_area_t *area, const uint8_t *pixels, uint8_t *rotated);

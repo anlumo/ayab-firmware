@@ -41,6 +41,9 @@ struct StoredPattern {
   Pattern pattern;
 };
 
+/// Only one line, without spaces at the ends, and not too long
+std::string cleanName(std::string name);
+
 // The files are images in the PBM format, which the AYAB app and most graphics
 // programs can open. Selected stitches are black. The name and the technique are
 // in comments. The ID is not in the file.

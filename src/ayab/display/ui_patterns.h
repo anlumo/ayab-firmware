@@ -27,6 +27,7 @@
 
 #include <lvgl.h>
 
+#include "../patterns/card.h"
 #include "../patterns/request.h"
 #include "../patterns/store.h"
 
@@ -46,7 +47,7 @@ constexpr int32_t EDITOR_OVERVIEW_HEIGHT = 150;
 using StartKnitting = void (*)(const KnitRequest &request);
 
 /// \param screenChanged Called when `patternsScreen()` returns a different screen.
-void patternsCreate(PatternStore *store, StartKnitting startKnitting, void (*screenChanged)());
+void patternsCreate(PatternStore *store, CardReader *card, StartKnitting startKnitting, void (*screenChanged)());
 /// Show the list of all patterns.
 void patternsOpen();
 void patternsClose();

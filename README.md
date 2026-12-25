@@ -87,6 +87,21 @@ The board can also knit patterns without the computer. Tap *Patterns* on the dis
 - While a stored pattern is being knitted, the board refuses requests from the computer.
 - The patterns are saved in the flash memory, as images in the PBM format.
 
+##### Patterns on an SD card
+
+Tap *SD card* to use images on a card in the microSD slot of the module.
+
+![Patterns on an SD card](doc/display/sd_card.png)
+
+- The card needs the FAT32 format. Cards with 64 GB or more are usually sold with exFAT, which cannot be read.
+- Save the patterns as PNG images with one pixel for each stitch, and up to 200 x 1000 pixels. Images with 16 bits per color cannot be used. Binary PBM images are possible, too.
+- The dark color becomes the drawn stitches, which are bright on the display. The light one or transparent pixels are the background. Use only two colors. *Invert* in the editor swaps them.
+- Up to 100 patterns are shown for each folder.
+- The patterns can be knitted directly from the card. *Save* copies them to the board, so that they are available without the card.
+- The card can be removed as soon as all patterns are shown. The board never writes to it.
+
+##### Editor
+
 The editor shows a part of the pattern, the orange frame marks its position. *Zoom* shows more stitches at once.
 
 ![Editor](doc/display/editor.png)

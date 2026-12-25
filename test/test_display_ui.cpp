@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <display/ui.h>
+#include <patterns/card.h>
 #include <patterns/editor.h>
 #include <patterns/library.h>
 
@@ -43,6 +44,9 @@ static std::vector<DisplayCommand> commands;
 static std::vector<KnitRequest> requests;
 static PatternStore *store;
 static std::string directory;
+static std::string cardDirectory;
+static bool cardInserted = false;
+static bool cardMounted = false;
 static uint32_t now = 0U;
 static lv_point_t touchPoint;
 static bool touched = false;
@@ -956,6 +960,260 @@ TEST_F(PatternUiTest, test_saving_fails) {
   EXPECT_EQ(countStitches(saved()), 1); // the changes are still there
 }
 
+class CardUiTest : public PatternUiTest {
+protected:
+  void SetUp() override {
+    PatternUiTest::SetUp();
+    cardInserted = true;
+  }
+
+  void TearDown() override {
+    PatternUiTest::TearDown();
+    EXPECT_FALSE(cardMounted);
+    cardInserted = false;
+    EXPECT_EQ(system(("rm -r '" + cardDirectory + "'").c_str()), 0);
+    EXPECT_EQ(mkdir(cardDirectory.c_str(), 0700), 0);
+  }
+
+  static void addFolder(const std::string &name) { ASSERT_EQ(mkdir((cardDirectory + "/" + name).c_str(), 0700), 0); }
+
+  static void add(const std::string &name, const Pattern &pattern) {
+    write(name, encodePattern({0U, "", Technique::twoColors, pattern}));
+  }
+
+  static void write(const std::string &name, const std::vector<uint8_t> &content) {
+    FILE *file = fopen((cardDirectory + "/" + name).c_str(), "wb");
+    ASSERT_NE(file, nullptr);
+    fwrite(content.data(), 1U, content.size(), file);
+    fclose(file);
+  }
+
+  static void openCard() {
+    tap("Patterns");
+    tap("SD card");
+    run(1000U);
+  }
+
+  static const Pattern &heart() {
+    static const Pattern PATTERN = libraryPattern("Hearts");
+    return PATTERN;
+  }
+};
+
+TEST_F(CardUiTest, test_knit) {
+  add("Rose.pbm", heart());
+  openCard();
+  EXPECT_FALSE(cardMounted); // it can be removed now
+  cardInserted = false;
+  tap("Rose");
+  EXPECT_FALSE(isShown("Rename"));
+  EXPECT_FALSE(isShown("Delete"));
+  tap("Knit");
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_TRUE(requests[0].pattern == heart());
+  EXPECT_STREQ(patternsJobName(), "Rose");
+  EXPECT_TRUE(store->patterns().empty());
+}
+
+TEST_F(CardUiTest, test_save) {
+  add("Rose.pbm", heart());
+  openCard();
+  tap("Rose");
+  tap("Two colors"); // the image does not contain the technique
+  EXPECT_TRUE(isShown("Tuck"));
+  EXPECT_TRUE(store->patterns().empty());
+  tap("Save");
+  tap("OK");
+  ASSERT_EQ(store->patterns().size(), 1U);
+  EXPECT_EQ(store->patterns()[0].name, "Rose"); // not "Rose 2"
+  EXPECT_EQ(store->patterns()[0].technique, Technique::tuck);
+  EXPECT_TRUE(store->patterns()[0].pattern == heart());
+  EXPECT_TRUE(isShown("Rename")); // it is an own pattern now
+  EXPECT_FALSE(isShown("Save"));
+  tap("Back");
+  EXPECT_TRUE(isShown("Rose"));
+
+  tap("SD card");
+  run(500U);
+  tap("Rose");
+  tap("Save");
+  tap("OK");
+  EXPECT_EQ(store->patterns().at(1).name, "Rose 2"); // this name is used already
+}
+
+TEST_F(CardUiTest, test_edit) {
+  add("Rose.pbm", heart());
+  openCard();
+  tap("Rose");
+  tap("Edit");
+  tap("Invert");
+  tap("Save");
+  tap("OK");
+  ASSERT_EQ(store->patterns().size(), 1U);
+  EXPECT_EQ(store->patterns()[0].name, "Rose");
+  EXPECT_TRUE(store->patterns()[0].pattern == inverted(heart()));
+}
+
+TEST_F(CardUiTest, test_only_patterns_of_the_card_can_be_saved_unchanged) {
+  add("Rose.pbm", heart());
+  openCard();
+  tap("Rose");
+  EXPECT_TRUE(isShown("Save"));
+  tap("Back");
+  EXPECT_TRUE(isShown("Rose")); // still the list of the card
+  tap("Two colors");
+  tap("Hearts");
+  EXPECT_FALSE(isShown("Save"));
+}
+
+TEST_F(CardUiTest, test_folders) {
+  addFolder("Baby");
+  addFolder("Baby/Socks");
+  add("Rose.pbm", heart());
+  add("Baby/Bear.pbm", heart());
+  add("Baby/Socks/Dots.pbm", heart());
+  openCard();
+  EXPECT_TRUE(isShown("Rose"));
+  EXPECT_FALSE(isShown("Bear"));
+  tap("Baby");
+  run(500U);
+  EXPECT_TRUE(isShown("Bear"));
+  EXPECT_FALSE(isShown("Rose"));
+  tap("Socks");
+  run(500U);
+  tap("Dots");
+  tap("Back");
+  EXPECT_TRUE(isShown("Dots"));
+  tap("Back");
+  run(500U);
+  EXPECT_TRUE(isShown("Bear"));
+  tap("Back");
+  run(500U);
+  EXPECT_TRUE(isShown("Rose"));
+  tap("Back");
+  EXPECT_TRUE(isShown("Hardware test"));
+}
+
+TEST_F(CardUiTest, test_no_card) {
+  cardInserted = false;
+  openCard();
+  const char *message = "No readable SD card. Insert a card with the format FAT32, then tap SD card again.";
+  EXPECT_TRUE(isShown(message));
+  cardInserted = true;
+  add("Rose.pbm", heart());
+  tap("SD card");
+  run(500U);
+  EXPECT_FALSE(isShown(message));
+  EXPECT_TRUE(isShown("Rose"));
+}
+
+TEST_F(CardUiTest, test_no_images) {
+  openCard();
+  EXPECT_TRUE(isShown("No patterns here. Save them as PNG images, with one pixel for each stitch."));
+}
+
+TEST_F(CardUiTest, test_unusable_images) {
+  write("a.jpg", {1U, 2U, 3U});
+  add("Rose.pbm", heart());
+  openCard();
+  EXPECT_TRUE(isShown("Rose"));
+  EXPECT_TRUE(isShown("1 image cannot be used. The format has to be PNG, with up to 200 x 1000 pixels."));
+  write("b.png", {1U, 2U, 3U});
+  tap("SD card");
+  run(500U);
+  EXPECT_TRUE(isShown("2 images cannot be used. The format has to be PNG, with up to 200 x 1000 pixels."));
+}
+
+TEST_F(CardUiTest, test_very_many_patterns) {
+  for (int i = 100; i < 205; i++) {
+    add("P" + std::to_string(i) + ".pbm", heart());
+  }
+  openCard();
+  run(5000U);
+  EXPECT_FALSE(cardMounted);
+  EXPECT_TRUE(isShown("P199"));
+  EXPECT_FALSE(isShown("P200"));
+  EXPECT_TRUE(isShown("Only the first 100 patterns are shown. Use folders for the others."));
+}
+
+TEST_F(CardUiTest, test_display_works_while_reading) {
+  for (int i = 10; i < 60; i++) {
+    add("P" + std::to_string(i) + ".pbm", heart());
+  }
+  tap("Patterns");
+  tap("SD card");
+  EXPECT_TRUE(cardMounted);
+  EXPECT_FALSE(isShown("P59"));
+  tap("P10");
+  EXPECT_TRUE(isShown("Knit")); // the other ones are read in the background
+  run(2000U);
+  EXPECT_FALSE(cardMounted);
+  tap("Back");
+  EXPECT_TRUE(isShown("P59"));
+
+  // Any other list stops it
+  tap("SD card");
+  EXPECT_TRUE(cardMounted);
+  tap("Tuck");
+  EXPECT_FALSE(cardMounted);
+  run(1000U);
+  EXPECT_FALSE(isShown("P10"));
+  tap("SD card");
+  EXPECT_TRUE(cardMounted);
+  tap("P10");
+  tap("Knit");
+  EXPECT_FALSE(cardMounted);
+}
+
+TEST_F(CardUiTest, test_card_is_removed_while_reading) {
+  for (int i = 10; i < 60; i++) {
+    add("P" + std::to_string(i) + ".pbm", heart());
+  }
+  tap("Patterns");
+  tap("SD card");
+  ASSERT_EQ(std::remove((cardDirectory + "/P59.pbm").c_str()), 0);
+  run(2000U);
+  EXPECT_FALSE(cardMounted);
+  EXPECT_TRUE(isShown("P58"));
+  EXPECT_TRUE(isShown("The card could not be read completely. Tap SD card to try it again."));
+}
+
+TEST_F(CardUiTest, test_back_after_a_job) {
+  addFolder("Baby");
+  add("Baby/Bear.pbm", heart());
+  openCard();
+  tap("Baby");
+  run(500U);
+  tap("Bear");
+  tap("Knit");
+  uiUpdate(patternJob(DisplayView::knitting, 5U));
+  tap("Stop");
+  tap("Stop knitting");
+  showIdle();
+  EXPECT_TRUE(isShown("Bear"));
+  tap("Back");
+  run(500U);
+  EXPECT_TRUE(isShown("Bear")); // the same folder
+}
+
+TEST_F(CardUiTest, test_images) {
+  addFolder("Baby");
+  addFolder("Winter");
+  add("Anchor.pbm", libraryPattern("Star"));
+  add("Forest.pbm", libraryPattern("Fir trees"));
+  add("Rose garden.pbm", libraryPattern("Flowers"));
+  write("holiday photo.jpg", {1U, 2U, 3U});
+  openCard();
+  save("sd_card");
+  tap("Forest");
+  save("sd_card_pattern");
+  cardInserted = false;
+  tap("Back");
+  tap("SD card");
+  run(500U);
+  save("sd_card_missing");
+}
+
 TEST_F(PatternUiTest, test_images) {
   tap("Patterns");
   save("patterns");
@@ -1035,10 +1293,20 @@ int main(int argc, char *argv[]) {
   directory = mkdtemp(name);
   PatternStore patternStore(directory);
   store = &patternStore;
+  char cardName[] = "/tmp/ayab_sd_XXXXXX";
+  cardDirectory = mkdtemp(cardName);
+  CardReader card(
+      cardDirectory,
+      [] {
+        cardMounted = cardInserted;
+        return cardMounted;
+      },
+      [] { cardMounted = false; });
   uiCreate([](const DisplayCommand &command) { commands.push_back(command); },
-           [](const KnitRequest &request) { requests.push_back(request); }, store);
+           [](const KnitRequest &request) { requests.push_back(request); }, store, &card);
   const int result = RUN_ALL_TESTS();
   std::remove((directory + "/settings.txt").c_str());
   rmdir(directory.c_str());
+  rmdir(cardDirectory.c_str());
   return result;
 }

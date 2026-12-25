@@ -33,12 +33,14 @@
 #include "ui_widgets.h"
 
 static PatternStore *s_store = nullptr;
+static CardReader *s_card = nullptr;
 static StartKnitting s_startKnitting = nullptr;
 static void (*s_screenChanged)() = nullptr;
 static lv_obj_t *s_screen = nullptr; // `nullptr` if they are closed
 
 // The pattern that is shown and edited. The ID is 0 for a ready-made or new one.
 static StoredPattern s_current = {0U, "", Technique::twoColors, Pattern()};
+static bool s_fromCard = false; // it is on the SD card, and not saved here yet
 static JobSettings s_settings = {Machine_t::Kh910, 50U, 149U, true, false, 1U, 0U, false, false};
 static std::string s_jobName;
 
@@ -136,8 +138,17 @@ static void askForName(const std::string &name, void (*confirmed)(const std::str
   lv_obj_add_event_cb(keyboard, [](lv_event_t *) { closeDialog(s_nameDialog); }, LV_EVENT_CANCEL, nullptr);
 }
 
+static bool isNameUsed(const std::string &name) {
+  const std::vector<StoredPattern> &patterns = s_store->patterns();
+  return std::any_of(patterns.begin(), patterns.end(),
+                     [&](const StoredPattern &pattern) { return pattern.name == name; });
+}
+
 /// "Hearts" becomes "Hearts 2", and that "Hearts 3"
 static std::string proposeName(const std::string &name) {
+  if (s_fromCard && !isNameUsed(name)) {
+    return name;
+  }
   std::string base = name.substr(0U, name.find_last_not_of("0123456789") + 1U);
   base = base.substr(0U, base.find_last_not_of(' ') + 1U);
   uint32_t number = 2U;
@@ -148,9 +159,7 @@ static std::string proposeName(const std::string &name) {
   base.resize(std::min(base.size(), MAX_NAME_LENGTH - 4U));
   for (;; number++) {
     const std::string proposal = base + " " + std::to_string(number);
-    const std::vector<StoredPattern> &patterns = s_store->patterns();
-    if (std::none_of(patterns.begin(), patterns.end(),
-                     [&](const StoredPattern &pattern) { return pattern.name == proposal; })) {
+    if (!isNameUsed(proposal)) {
       return proposal;
     }
   }
@@ -163,6 +172,7 @@ static bool save(const StoredPattern &pattern) {
     return false;
   }
   s_current = *s_store->find(id);
+  s_fromCard = false;
   return true;
 }
 
@@ -214,14 +224,28 @@ static void askForSize(const char *title, uint16_t width, uint16_t height, bool 
 constexpr int32_t CARD_WIDTH = 232;
 constexpr int32_t CARD_HEIGHT = 324;
 constexpr int32_t CARD_IMAGE = 208;
-constexpr int32_t NUM_TABS = 4; // the own patterns, and one for each technique
+
+// The own patterns, one tab for each technique, and the SD card
+constexpr int32_t TAB_OWN = 0;
+constexpr int32_t TAB_CARD = 4;
+constexpr int32_t NUM_TABS = 5;
 
 static lv_obj_t *s_listScreen;
 static lv_obj_t *s_tabs[NUM_TABS];
 static lv_obj_t *s_cards;
 static lv_obj_t *s_noPatterns;
-static int32_t s_tab = 0;
+static int32_t s_tab = TAB_OWN;
+static int32_t s_numCards = 0;
 static std::vector<std::unique_ptr<StitchImage>> s_cardImages;
+
+enum class SdState : uint8_t { closed, reading, finished, missing, tooMany, incomplete };
+
+static SdState s_sdState = SdState::closed;
+static lv_timer_t *s_sdTimer = nullptr;
+static std::string s_sdFolder; // path on the card, empty for the top level
+static std::vector<std::string> s_sdFolders;
+static std::vector<StoredPattern> s_sdPatterns;
+static uint32_t s_sdUnusable = 0U;
 
 static intptr_t eventNumber(lv_event_t *event) { return reinterpret_cast<intptr_t>(lv_event_get_user_data(event)); }
 
@@ -237,21 +261,31 @@ static void openPattern(const StoredPattern &pattern) {
 
 static void openCard(lv_event_t *event) {
   const auto number = static_cast<size_t>(eventNumber(event));
-  if (s_tab == 0) {
+  s_fromCard = s_tab == TAB_CARD;
+  if (s_tab == TAB_OWN) {
     openPattern(s_store->patterns()[number]);
+  } else if (s_tab == TAB_CARD) {
+    openPattern(s_sdPatterns[number]);
   } else {
     openPattern({0U, LIBRARY[number].name, LIBRARY[number].technique, loadLibraryPattern(number)});
   }
 }
 
-static void addCard(size_t number, const char *name, const Pattern &pattern) {
-  const auto position = static_cast<int32_t>(s_cardImages.size());
-  lv_obj_t *card = createButton(s_cards, MARGIN + position * (CARD_WIDTH + 16), 4, CARD_WIDTH, CARD_HEIGHT, name,
-                                FONT_SMALL, openCard, reinterpret_cast<void *>(number));
+static int32_t nextCardX() { return MARGIN + s_numCards++ * (CARD_WIDTH + 16); }
+
+/// A card with a text at the bottom and an empty area above
+static lv_obj_t *addEmptyCard(size_t number, const char *name, lv_event_cb_t callback) {
+  lv_obj_t *card = createButton(s_cards, nextCardX(), 4, CARD_WIDTH, CARD_HEIGHT, name, FONT_SMALL, callback,
+                                reinterpret_cast<void *>(number));
   lv_obj_t *label = lv_obj_get_child(card, 0);
   lv_obj_set_width(label, CARD_WIDTH - 24);
   lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
   lv_obj_align(label, LV_ALIGN_TOP_LEFT, 12, CARD_IMAGE + 24);
+  return card;
+}
+
+static void addCard(size_t number, const char *name, const Pattern &pattern) {
+  lv_obj_t *card = addEmptyCard(number, name, openCard);
 
   // Small patterns are repeated, large ones are reduced as far as possible
   const int32_t cell = LV_CLAMP(1, CARD_IMAGE / std::max(pattern.width(), pattern.height()), 8);
@@ -266,17 +300,92 @@ static void addCard(size_t number, const char *name, const Pattern &pattern) {
   });
 }
 
+// SD card. The names of the functions say `Sd`, because the patterns in the
+// list are shown as cards, too.
+
+constexpr size_t MAX_SD_PATTERNS = 100U; // of one folder
+// Show the empty list before the card is started, which takes some time
+constexpr uint32_t SD_START_DELAY = 50U; // ms
+
+static void openSdFolder(const std::string &folder);
+
+static void openFolderCard(lv_event_t *event) {
+  const std::string &name = s_sdFolders[static_cast<size_t>(eventNumber(event))];
+  openSdFolder(s_sdFolder.empty() ? name : s_sdFolder + "/" + name);
+}
+
+static void addFolderCard(size_t number) {
+  lv_obj_t *card = addEmptyCard(number, s_sdFolders[number].c_str(), openFolderCard);
+  lv_obj_t *symbol = createLabel(card, FONT_LARGE, 0, 0, LV_SYMBOL_DIRECTORY);
+  setTextColor(symbol, COLOR_ATTENTION);
+  lv_obj_align(symbol, LV_ALIGN_TOP_MID, 0, CARD_IMAGE / 2 - 12);
+}
+
+/// Behind the last pattern
+static void addSdNotes() {
+  std::vector<std::string> notes;
+  if (s_sdState == SdState::incomplete) {
+    notes.emplace_back("The card could not be read completely. Tap SD card to try it again.");
+  }
+  if (s_sdState == SdState::tooMany) {
+    notes.push_back("Only the first " + std::to_string(MAX_SD_PATTERNS) +
+                    " patterns are shown. Use folders for the others.");
+  }
+  if (s_sdUnusable > 0U) {
+    notes.push_back(std::to_string(s_sdUnusable) + (s_sdUnusable == 1U ? " image" : " images") +
+                    " cannot be used. The format has to be PNG, with up to " + std::to_string(MAX_PATTERN_WIDTH) +
+                    " x " + std::to_string(MAX_PATTERN_HEIGHT) + " pixels.");
+  }
+  for (const std::string &note : notes) {
+    lv_obj_t *label = createLabel(s_cards, FONT_SMALL, nextCardX(), 16, note.c_str());
+    lv_obj_set_width(label, CARD_WIDTH);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
+    setTextColor(label, COLOR_ATTENTION);
+  }
+}
+
+static void updateNoPatterns() {
+  const char *text = "No patterns yet. Tap New to draw one, or change a ready-made pattern.";
+  if (s_tab == TAB_CARD) {
+    switch (s_sdState) {
+    case SdState::closed:
+    case SdState::reading:
+      text = "Reading the SD card...";
+      break;
+    case SdState::missing:
+      text = "No readable SD card. Insert a card with the format FAT32, then tap SD card again.";
+      break;
+    default:
+      text = "No patterns here. Save them as PNG images, with one pixel for each stitch.";
+      break;
+    }
+  }
+  setText(s_noPatterns, text);
+  setVisible(s_noPatterns, s_numCards == 0);
+}
+
 static void updateList() {
   for (int32_t i = 0; i < NUM_TABS; i++) {
     setButtonActive(s_tabs[i], i == s_tab);
   }
   lv_obj_clean(s_cards);
   s_cardImages.clear();
+  s_numCards = 0;
   lv_obj_scroll_to_x(s_cards, 0, LV_ANIM_OFF);
-  if (s_tab == 0) {
+  if (s_tab == TAB_OWN) {
     const std::vector<StoredPattern> &patterns = s_store->patterns();
     for (size_t i = 0U; i < patterns.size(); i++) {
       addCard(i, patterns[i].name.c_str(), patterns[i].pattern);
+    }
+  } else if (s_tab == TAB_CARD) {
+    for (size_t i = 0U; i < s_sdFolders.size(); i++) {
+      addFolderCard(i);
+    }
+    for (size_t i = 0U; i < s_sdPatterns.size(); i++) {
+      addCard(i, s_sdPatterns[i].name.c_str(), s_sdPatterns[i].pattern);
+    }
+    if (s_sdState != SdState::reading) {
+      addSdNotes();
     }
   } else {
     for (size_t i = 0U; i < LIBRARY_SIZE; i++) {
@@ -285,30 +394,121 @@ static void updateList() {
       }
     }
   }
-  setVisible(s_noPatterns, s_cardImages.empty());
+  updateNoPatterns();
+}
+
+static void finishSd(SdState state) {
+  s_card->close();
+  if (s_sdTimer != nullptr) {
+    lv_timer_delete(s_sdTimer);
+    s_sdTimer = nullptr;
+  }
+  s_sdState = state;
+}
+
+/// Forget everything, so that the memory is free for other things
+static void closeSd() {
+  finishSd(SdState::closed);
+  s_sdFolders.clear();
+  s_sdPatterns.clear();
+  s_sdUnusable = 0U;
+}
+
+static void showSdResult(SdState state) {
+  finishSd(state);
+  addSdNotes();
+  updateNoPatterns();
+}
+
+/// Read one image. The display can be used between them.
+static void readSd(lv_timer_t *) {
+  StoredPattern pattern = {0U, "", Technique::twoColors, Pattern()};
+  switch (s_card->readNext(&pattern)) {
+  case CardResult::pattern:
+    if (s_sdPatterns.size() >= MAX_SD_PATTERNS) {
+      showSdResult(SdState::tooMany);
+      return;
+    }
+    s_sdPatterns.push_back(pattern);
+    addCard(s_sdPatterns.size() - 1U, pattern.name.c_str(), pattern.pattern);
+    updateNoPatterns();
+    break;
+  case CardResult::unusable:
+    s_sdUnusable++;
+    break;
+  case CardResult::finished:
+    showSdResult(SdState::finished);
+    break;
+  default:
+    showSdResult(SdState::incomplete);
+    break;
+  }
+}
+
+static void startSd(lv_timer_t *timer) {
+  if (!s_card->open(s_sdFolder)) {
+    showSdResult(SdState::missing);
+    return;
+  }
+  s_sdFolders = s_card->folders();
+  updateList();
+  lv_timer_set_cb(timer, readSd);
+  lv_timer_set_period(timer, 1U);
+}
+
+static void openSdFolder(const std::string &folder) {
+  const std::string path = folder; // it can be a part of the data that is deleted now
+  closeSd();
+  s_sdFolder = path;
+  s_sdState = SdState::reading;
+  s_sdTimer = lv_timer_create(startSd, SD_START_DELAY, nullptr);
+  updateList();
+}
+
+static void openTab(int32_t tab) {
+  s_tab = tab;
+  if (tab == TAB_CARD) {
+    openSdFolder("");
+  } else {
+    closeSd();
+    updateList();
+  }
 }
 
 static void openList() {
-  updateList();
+  if (s_tab == TAB_CARD && s_sdState == SdState::closed) {
+    openSdFolder(s_sdFolder); // after a job
+  } else {
+    updateList();
+  }
   show(s_listScreen);
+}
+
+static void onListBack(lv_event_t *) {
+  if (s_tab == TAB_CARD && !s_sdFolder.empty()) {
+    const size_t end = s_sdFolder.rfind('/');
+    openSdFolder(end == std::string::npos ? "" : s_sdFolder.substr(0U, end));
+  } else {
+    patternsClose();
+  }
 }
 
 static void createListScreen() {
   s_listScreen = createScreen();
-  createButton(s_listScreen, MARGIN, 20, 168, 88, "Back", FONT_MEDIUM, [](lv_event_t *) { patternsClose(); });
+  createButton(s_listScreen, MARGIN, 20, 168, 88, "Back", FONT_MEDIUM, onListBack);
   for (int32_t i = 0; i < NUM_TABS; i++) {
-    const char *name = i == 0 ? "My patterns" : techniqueName(static_cast<Technique>(i - 1));
+    const char *name = i == TAB_OWN    ? "My patterns"
+                       : i == TAB_CARD ? "SD card"
+                                       : techniqueName(static_cast<Technique>(i - 1));
     s_tabs[i] = createButton(
-        s_listScreen, 264 + i * 296, 20, 280, 88, name, FONT_MEDIUM,
-        [](lv_event_t *event) {
-          s_tab = static_cast<int32_t>(eventNumber(event));
-          updateList();
-        },
+        s_listScreen, 232 + i * 292, 20, 276, 88, name, FONT_MEDIUM,
+        [](lv_event_t *event) { openTab(static_cast<int32_t>(eventNumber(event))); },
         reinterpret_cast<void *>(static_cast<intptr_t>(i)));
   }
   createButton(s_listScreen, UI_WIDTH - MARGIN - 168, 20, 168, 88, "New", FONT_MEDIUM, [](lv_event_t *) {
     askForSize("New pattern", 24U, 24U, false, [](uint16_t width, uint16_t height, Fill) {
       s_current = {0U, "", Technique::twoColors, Pattern(width, height)};
+      s_fromCard = false;
       openEditor();
     });
   });
@@ -343,6 +543,7 @@ static lv_obj_t *s_repeatButton;
 static lv_obj_t *s_sideButton;
 static lv_obj_t *s_ribberButton;
 static lv_obj_t *s_techniqueButton;
+static lv_obj_t *s_saveButton;
 static lv_obj_t *s_renameButton;
 static lv_obj_t *s_deleteButton;
 
@@ -407,7 +608,8 @@ static void updatePage() {
   setButtonText(s_techniqueButton, techniqueName(s_current.technique));
   setButtonText(s_ribberButton, s_settings.ribber ? "With ribber" : "Single bed");
   setVisible(s_ribberButton, s_current.technique == Technique::twoColors);
-  setVisible(s_techniqueButton, own);
+  setVisible(s_techniqueButton, own || s_fromCard);
+  setVisible(s_saveButton, s_fromCard);
   setVisible(s_renameButton, own);
   setVisible(s_deleteButton, own);
   drawBedImage();
@@ -440,7 +642,11 @@ static void onMachine(lv_event_t *) {
 static void onTechnique(lv_event_t *) {
   StoredPattern changed = s_current;
   changed.technique = static_cast<Technique>((static_cast<uint8_t>(changed.technique) + 1U) % 3U);
-  save(changed);
+  if (s_fromCard) {
+    s_current = changed; // the user can save it later
+  } else {
+    save(changed);
+  }
   updatePage();
 }
 
@@ -472,7 +678,9 @@ static void createPageScreen() {
   createButton(s_pageScreen, PAGE_X + 3 * PAGE_PITCH + 120, 16, 168, 76, "Back", FONT_MEDIUM,
                [](lv_event_t *) {
                  if (s_current.id != 0U) {
-                   s_tab = 0; // it can be a changed copy of a ready-made pattern
+                   // It can be a changed copy of a ready-made pattern
+                   s_tab = TAB_OWN;
+                   closeSd();
                  }
                  openList();
                });
@@ -513,6 +721,15 @@ static void createPageScreen() {
       createButton(s_pageScreen, PAGE_X, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT, "Knit", FONT_MEDIUM, onKnit), true);
   createButton(s_pageScreen, PAGE_X + PAGE_PITCH, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT, "Edit", FONT_MEDIUM,
                [](lv_event_t *) { openEditor(); });
+  s_saveButton = createButton(s_pageScreen, PAGE_X + 2 * PAGE_PITCH, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT, "Save",
+                              FONT_MEDIUM, [](lv_event_t *) {
+                                askForName(proposeName(s_current.name), [](const std::string &name) {
+                                  StoredPattern copy = s_current;
+                                  copy.name = name;
+                                  save(copy);
+                                  updatePage();
+                                });
+                              });
   s_renameButton = createButton(s_pageScreen, PAGE_X + 2 * PAGE_PITCH, ACTION_Y, Stepper::WIDTH, ACTION_HEIGHT,
                                 "Rename", FONT_MEDIUM, [](lv_event_t *) {
                                   askForName(s_current.name, [](const std::string &name) {
@@ -864,8 +1081,9 @@ static void createEditorScreen() {
 
 // Public functions
 
-void patternsCreate(PatternStore *store, StartKnitting startKnitting, void (*screenChanged)()) {
+void patternsCreate(PatternStore *store, CardReader *card, StartKnitting startKnitting, void (*screenChanged)()) {
   s_store = store;
+  s_card = card;
   s_startKnitting = startKnitting;
   s_screenChanged = screenChanged;
   s_store->loadSettings(&s_settings);
@@ -875,11 +1093,14 @@ void patternsCreate(PatternStore *store, StartKnitting startKnitting, void (*scr
 }
 
 void patternsOpen() {
-  s_tab = s_store->patterns().empty() ? 1 : 0;
-  openList();
+  openTab(s_store->patterns().empty() ? 1 : TAB_OWN);
+  show(s_listScreen);
 }
 
-void patternsClose() { show(nullptr); }
+void patternsClose() {
+  closeSd();
+  show(nullptr);
+}
 
 void patternsContinue(uint32_t row, bool secondPass) {
   if (row > 0U) { // otherwise it has not been started yet

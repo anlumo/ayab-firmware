@@ -41,8 +41,7 @@ static std::string trim(const std::string &text) {
   return start == std::string::npos ? "" : text.substr(start, text.find_last_not_of(' ') + 1U - start);
 }
 
-/// Only one line, without spaces at the ends, and not too long
-static std::string cleanName(std::string name) {
+std::string cleanName(std::string name) {
   std::replace_if(name.begin(), name.end(), [](char c) { return static_cast<uint8_t>(c) < 0x20U; }, ' ');
   name = trim(name);
   if (name.size() > MAX_NAME_LENGTH) {

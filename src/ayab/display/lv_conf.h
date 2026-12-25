@@ -38,6 +38,8 @@
 #define LV_FONT_DEFAULT &lv_font_montserrat_28
 #define LV_USE_FONT_COMPRESSED 1 // for font_title.c and font_row.c
 
+#define LV_USE_LODEPNG 1 // for patterns on the SD card
+
 #define LV_BUILD_EXAMPLES 0
 #define LV_BUILD_DEMOS 0
 
