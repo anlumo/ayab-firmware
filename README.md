@@ -51,7 +51,11 @@ The environment `ayab-esp32p4` is for the AYAB-ESP32-P4 board with a Waveshare E
 platformio run --environment ayab-esp32p4 --target upload
 ```
 
+Unplug other boards before this. PlatformIO takes the first serial port that it finds.
+
 The first build downloads several gigabytes of tools.
+
+The folder [docs/](docs/README.md) has a user guide, and describes the architecture, the pattern files, the serial protocol and the tests.
 
 #### Display
 
