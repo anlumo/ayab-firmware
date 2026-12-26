@@ -1,0 +1,9 @@
+# Created by the build
+/.dummy/
+/.pio/
+/managed_components/
+/CMakeLists.txt
+/dependencies.lock
+/sdkconfig.*
+/src/CMakeLists.txt
+/src/idf_component.yml
