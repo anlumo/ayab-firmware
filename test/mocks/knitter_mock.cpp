@@ -102,6 +102,11 @@ bool Knitter::setNextLine(uint8_t lineNumber) {
   return gKnitterMock->setNextLine(lineNumber);
 }
 
+void Knitter::requestLineAgain() {
+  assert(gKnitterMock != nullptr);
+  gKnitterMock->requestLineAgain();
+}
+
 void Knitter::setLastLine() {
   assert(gKnitterMock != nullptr);
   gKnitterMock->setLastLine();

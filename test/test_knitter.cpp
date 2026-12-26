@@ -363,12 +363,18 @@ TEST_F(KnitterTest, test_setNextLine) {
   expect_reqLine();
   ASSERT_EQ(knitter->setNextLine(1), false);
 
+  // damaged line
+  expect_reqLine();
+  knitter->requestLineAgain();
+
   // correct line number
   EXPECT_CALL(*beeperMock, finishedLine).Times(1);
   ASSERT_EQ(knitter->setNextLine(0), true);
 
   // `m_lineRequested` has been set to `false`
   ASSERT_EQ(knitter->setNextLine(0), false);
+  EXPECT_CALL(*comMock, send_reqLine).Times(0);
+  knitter->requestLineAgain();
 
   // test expectations without destroying instance
   ASSERT_TRUE(Mock::VerifyAndClear(solenoidsMock));

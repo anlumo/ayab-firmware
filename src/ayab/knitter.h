@@ -68,6 +68,7 @@ public:
   virtual uint8_t getStartOffset(const Direction_t direction) = 0;
   virtual Machine_t getMachineType() = 0;
   virtual bool setNextLine(uint8_t lineNumber) = 0;
+  virtual void requestLineAgain() = 0;
   virtual void setLastLine() = 0;
   virtual void setMachineType(Machine_t) = 0;
 #ifdef ARDUINO_AYAB_ESP32P4
@@ -106,6 +107,7 @@ public:
   static uint8_t getStartOffset(const Direction_t direction);
   static Machine_t getMachineType();
   static bool setNextLine(uint8_t lineNumber);
+  static void requestLineAgain();
   static void setLastLine();
   static void setMachineType(Machine_t);
 #ifdef ARDUINO_AYAB_ESP32P4
@@ -129,6 +131,7 @@ public:
   uint8_t getStartOffset(const Direction_t direction) final;
   Machine_t getMachineType() final;
   bool setNextLine(uint8_t lineNumber) final;
+  void requestLineAgain() final;
   void setLastLine() final;
   void setMachineType(Machine_t) final;
 #ifdef ARDUINO_AYAB_ESP32P4

@@ -43,6 +43,7 @@ public:
   MOCK_METHOD1(getStartOffset, uint8_t(const Direction_t direction));
   MOCK_METHOD0(getMachineType, Machine_t());
   MOCK_METHOD1(setNextLine, bool(uint8_t lineNumber));
+  MOCK_METHOD0(requestLineAgain, void());
   MOCK_METHOD0(setLastLine, void());
   MOCK_METHOD1(setMachineType, void(Machine_t));
 };

@@ -133,6 +133,114 @@ INSTANTIATE_TEST_SUITE_P(Distances, Esp32P4OvershootTest,
 
 using Esp32P4DisplayTest = Esp32P4SessionTest;
 
+/// Records the messages to the PC
+class Esp32P4DamagedLineTest : public Esp32P4SessionTest {
+protected:
+  void SetUp() override {
+    Esp32P4SessionTest::SetUp();
+    serialMock = serialMockInstance();
+    EXPECT_CALL(*serialMock, begin(_)).Times(AnyNumber());
+    EXPECT_CALL(*serialMock, write(An<uint8_t>())).Times(AnyNumber());
+    EXPECT_CALL(*serialMock, write(An<const uint8_t *>(), _)).WillRepeatedly([this](const uint8_t *data, size_t size) {
+      if (size >= 4U && data[1] == static_cast<uint8_t>(AYAB_API::reqLine)) { // after the start of the frame
+        requests.push_back(data[2]);
+      }
+      return size;
+    });
+    // The other tests work without a serial port
+    globalCom = GlobalCom::m_instance;
+    GlobalCom::m_instance = &recordedCom;
+    GlobalCom::init();
+    startJob(0U, 199U);
+    sendLine(0U, 0U, false, 0x0FU);
+    moveTo(230);
+    ASSERT_EQ(requests, std::vector<uint8_t>({0U, 1U}));
+    requests.clear();
+    before = needles();
+  }
+
+  void TearDown() override {
+    GlobalCom::m_instance = globalCom;
+    releaseSerialMock();
+    Esp32P4SessionTest::TearDown();
+  }
+
+  static std::vector<uint8_t> needles() {
+    const uint8_t *line = GlobalKnitter::getJob().line;
+    return {line, line + 25};
+  }
+
+  static std::vector<uint8_t> message(uint8_t lineNumber, uint8_t pattern) {
+    std::vector<uint8_t> data = {static_cast<uint8_t>(AYAB_API::cnfLine), lineNumber, 0U, 0U};
+    data.insert(data.end(), 25U, pattern);
+    data.push_back(crc8(data));
+    return data;
+  }
+
+  static void send(const std::vector<uint8_t> &data) {
+    GlobalCom::onPacketReceived(data.data(), data.size());
+    loop();
+  }
+
+  Com recordedCom;
+  ComInterface *globalCom = nullptr;
+  SerialMock *serialMock = nullptr;
+  std::vector<uint8_t> requests;
+  std::vector<uint8_t> before;
+};
+
+TEST_F(Esp32P4DamagedLineTest, test_damaged_needles_are_not_used) {
+  std::vector<uint8_t> damaged = message(1U, 0xF0U);
+  damaged[10] ^= 0x04U;
+  send(damaged);
+  EXPECT_EQ(needles(), before);
+  EXPECT_TRUE(GlobalKnitter::getJob().lineRequested);
+}
+
+TEST_F(Esp32P4DamagedLineTest, test_a_damaged_line_is_requested_again) {
+  std::vector<uint8_t> damaged = message(1U, 0xF0U);
+  damaged[10] ^= 0x04U;
+  send(damaged);
+  EXPECT_EQ(requests, std::vector<uint8_t>({1U}));
+  // The number can be the damaged part, too
+  damaged = message(1U, 0xF0U);
+  damaged[1] ^= 0x80U;
+  send(damaged);
+  EXPECT_EQ(requests, std::vector<uint8_t>({1U, 1U}));
+  // The PC sends it once more, and the job continues
+  send(message(1U, 0xF0U));
+  EXPECT_EQ(needles(), std::vector<uint8_t>(25U, 0x0FU));
+  EXPECT_FALSE(GlobalKnitter::getJob().lineRequested);
+  EXPECT_EQ(requests.size(), 2U);
+}
+
+TEST_F(Esp32P4DamagedLineTest, test_a_line_with_missing_bytes_is_requested_again) {
+  std::vector<uint8_t> damaged = message(1U, 0xF0U);
+  damaged.erase(damaged.begin() + 10);
+  send(damaged);
+  EXPECT_EQ(needles(), before);
+  EXPECT_EQ(requests, std::vector<uint8_t>({1U}));
+}
+
+TEST_F(Esp32P4DamagedLineTest, test_needles_of_another_line_are_not_used) {
+  send(message(7U, 0xF0U));
+  EXPECT_EQ(needles(), before);
+  EXPECT_EQ(requests, std::vector<uint8_t>({1U}));
+}
+
+TEST_F(Esp32P4DamagedLineTest, test_a_line_without_a_request_changes_nothing) {
+  send(message(1U, 0xF0U));
+  const std::vector<uint8_t> accepted = needles();
+  requests.clear();
+  send(message(1U, 0x33U));
+  EXPECT_EQ(needles(), accepted);
+  std::vector<uint8_t> damaged = message(2U, 0x33U);
+  damaged[29] ^= 0x01U;
+  send(damaged);
+  EXPECT_EQ(needles(), accepted);
+  EXPECT_TRUE(requests.empty());
+}
+
 TEST_F(Esp32P4DisplayTest, test_views_before_the_job) {
   EXPECT_EQ(status().view, DisplayView::idle);
   EXPECT_EQ(status().numNeedles, 0U);

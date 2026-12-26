@@ -359,11 +359,20 @@ bool Knitter::setNextLine(uint8_t lineNumber) {
       GlobalBeeper::finishedLine();
       return true;
     } else {
-      // line numbers didn't match -> request again
-      reqLine(m_currentLineNumber);
+      // line numbers didn't match
+      requestLineAgain();
     }
   }
   return false;
+}
+
+/*!
+ * \brief Repeat the request for the next line, if there is one.
+ */
+void Knitter::requestLineAgain() {
+  if (m_lineRequested) {
+    reqLine(m_currentLineNumber);
+  }
 }
 
 /*!

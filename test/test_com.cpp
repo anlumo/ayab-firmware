@@ -327,11 +327,13 @@ TEST_F(ComTest, test_cnfline_kh910) {
 
   // checksum wrong
   EXPECT_CALL(*knitterMock, setNextLine).Times(0);
+  EXPECT_CALL(*knitterMock, requestLineAgain).Times(1);
   buffer[29]--;
   com->onPacketReceived(buffer, sizeof(buffer));
 
   // not enough bytes in buffer
   EXPECT_CALL(*knitterMock, setNextLine).Times(0);
+  EXPECT_CALL(*knitterMock, requestLineAgain).Times(1);
   com->onPacketReceived(buffer, sizeof(buffer) - 1);
 
   // test expectations without destroying instance

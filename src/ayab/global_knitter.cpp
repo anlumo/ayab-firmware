@@ -80,6 +80,10 @@ bool GlobalKnitter::setNextLine(uint8_t lineNumber) {
   return m_instance->setNextLine(lineNumber);
 }
 
+void GlobalKnitter::requestLineAgain() {
+  m_instance->requestLineAgain();
+}
+
 void GlobalKnitter::setLastLine() {
   m_instance->setLastLine();
 }

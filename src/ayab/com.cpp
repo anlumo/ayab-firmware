@@ -324,16 +324,15 @@ void Com::h_reqStart(const uint8_t *buffer, size_t size) {
  * \param buffer A pointer to a data buffer.
  * \param size The number of bytes in the data buffer.
  *
- * \todo sl: Handle CRC-8 error?
- * \todo sl: Assert size? Handle error?
+ * The needles only change if the line is complete and was requested. If it is
+ * damaged, it is requested again.
  */
 void Com::h_cnfLine(const uint8_t *buffer, size_t size) {
   auto machineType = static_cast<uint8_t>(GlobalKnitter::getMachineType());
   uint8_t lenLineBuffer = LINE_BUFFER_LEN[machineType];
   if (size < lenLineBuffer + 5U) {
     // message is too short
-    // TODO(sl): handle error?
-    // TODO(TP): send repeat request with error code?
+    GlobalKnitter::requestLineAgain();
     return;
   }
 
@@ -341,21 +340,19 @@ void Com::h_cnfLine(const uint8_t *buffer, size_t size) {
   /* uint8_t color = buffer[2];  */ // currently unused
   uint8_t flags = buffer[3];
 
-  for (uint8_t i = 0U; i < lenLineBuffer; i++) {
-    // Values have to be inverted because of needle states
-    lineBuffer[i] = ~buffer[i + 4];
-  }
-
   uint8_t crc8 = buffer[lenLineBuffer + 4];
   // Calculate checksum of buffer contents
   if (crc8 != CRC8(buffer, lenLineBuffer + 4)) {
-    // TODO(sl): handle checksum error?
-    // TODO(TP): send repeat request with error code?
+    GlobalKnitter::requestLineAgain();
     return;
   }
 
   if (GlobalKnitter::setNextLine(lineNumber)) {
     // Line was accepted
+    for (uint8_t i = 0U; i < lenLineBuffer; i++) {
+      // Values have to be inverted because of needle states
+      lineBuffer[i] = ~buffer[i + 4];
+    }
 #ifdef ARDUINO_AYAB_ESP32P4
     m_lineColor = buffer[2];
 #endif
